@@ -487,6 +487,26 @@ describe("full-flow: access codes — generate, code-only join, duplicate, leave
       const draftCode = (sheet2.json?.codes ?? []).find(
         (c: any) => c.schoolCode === null && c.status === "issued" && c.code !== walkInCode
       )?.code ?? ""
+
+      // ---- public billboard read (?public=1, no session): issued codes
+      // are served to the room while the event is PRE-START (DRAFT here);
+      // rows carry ONLY code + school name — never hashes, statuses or
+      // schoolCodes; anonymous read WITHOUT the flag stays locked.
+      const pubSheet = await call(new Jar(), "GET", `/api/competitions/${eventId}/codes?public=1`)
+      const pubCodes = pubSheet.json?.codes ?? []
+      rec.expect("g8e public codes read serves issued codes at draft (no session)",
+        pubSheet.status === 200
+        && pubSheet.json?.public === true
+        && pubSheet.json?.totals?.available === 5
+        && pubCodes.length === 5
+        && pubCodes.every((c: any) =>
+          typeof c.code === "string"
+          && c.status === undefined && c.schoolCode === undefined && c.redeemedAt === undefined),
+        `status=${pubSheet.status} public=${j(pubSheet.json?.public)} codes=${pubCodes.length} totals=${j(pubSheet.json?.totals)}`)
+      const pubLocked = await call(new Jar(), "GET", `/api/competitions/${eventId}/codes`)
+      rec.expect("g8f anonymous codes read WITHOUT ?public=1 stays 401",
+        pubLocked.status === 401 && pubLocked.json?.error?.code === "UNAUTHENTICATED",
+        `status=${pubLocked.status} code=${j(pubLocked.json?.error?.code)}`)
       const earlyBird = new Jar()
       const dj = await call(earlyBird, "POST", "/api/join", { code: draftCode })
       rec.expect("g8b valid code redeems at DRAFT lifecycle (BUG-09 fix)",
@@ -590,6 +610,16 @@ describe("full-flow: launch — readiness, approvals, prepare, lobby, start", ()
       const start = await launch("startCompetition")
       rec.expect("h4 startCompetition → running", start.status === 200 && start.json?.data?.lifecycle === "running",
         `status=${start.status} data=${j(start.json?.data)}`)
+
+      // billboard phase is over once the event starts: the public codes
+      // read serves an EMPTY sheet mid-quiz — nothing leaks (g8 guard)
+      const pubAfterStart = await call(new Jar(), "GET", `/api/competitions/${eventId}/codes?public=1`)
+      rec.expect("h4a public codes read is empty once the event is running",
+        pubAfterStart.status === 200
+        && pubAfterStart.json?.public === true
+        && pubAfterStart.json?.codes?.length === 0
+        && pubAfterStart.json?.totals?.available === 0,
+        `status=${pubAfterStart.status} codes=${pubAfterStart.json?.codes?.length} totals=${j(pubAfterStart.json?.totals)}`)
 
       const sr = await launch("startRound", { moduleType: "NORMAL" })
       rec.expect("h5 startRound NORMAL → module active", sr.status === 200 && sr.json?.data?.moduleState === "active",

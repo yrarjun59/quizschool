@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import {
   Maximize, Minimize, Trophy, Hourglass, MonitorPlay, Volume2, Pause, Zap,
   FileText, Image as ImageIcon, Headphones, Clapperboard, Layers,
-  GraduationCap, CheckCircle2, Loader2, School, Crown,
+  GraduationCap, CheckCircle2, Loader2, School, Crown, Ticket, HeartHandshake,
 } from "lucide-react"
 
 interface CompSnapshot {
@@ -20,6 +20,13 @@ interface CompSnapshot {
   public?: boolean
   competition: CompetitionDetail
   viewer: { roles: string[]; isStaffView: boolean }
+}
+
+/** Public code sheet from GET /api/competitions/[id]/codes?public=1 —
+ *  issued SCHOOL codes only (code + school name) + count totals. */
+interface PublicCodesSheet {
+  codes: { id: string; code: string; schoolName: string | null }[]
+  totals: { total: number; redeemed: number; available: number }
 }
 
 /**
@@ -70,6 +77,30 @@ export default function PublicDisplay() {
     { intervalMs: 1000, paused: !eventId }
   )
 
+  const snap = snapPoll.data
+  const comp = snap?.competition
+  // pre-start (draft/prepared/lobby) is when the billboard shows access codes
+  const preStart = !!comp && ["draft", "prepared", "lobby"].includes(comp.lifecycle)
+  const codesPoll = usePolling(
+    useCallback(
+      () => (eventId
+        ? apiGet<PublicCodesSheet>(`/api/competitions/${eventId}/codes?public=1`).catch(() => null)
+        : Promise.resolve(null)),
+      [eventId]
+    ),
+    { intervalMs: 2000, paused: !eventId || !preStart }
+  )
+  // pre-start sub-phase: welcome (ads) → codes (join) → ready (all in).
+  // Derived from the public code totals: issued codes on the board = the
+  // join phase; all redeemed = ready; no codes at all = plain welcome.
+  let preBoard: "welcome" | "codes" | "ready" = "welcome"
+  if (preStart) {
+    const t = codesPoll.data?.totals
+    if (t && (t.available > 0 || t.redeemed > 0)) {
+      preBoard = t.available > 0 ? "codes" : "ready"
+    }
+  }
+
   async function toggleFullscreen() {
     try {
       if (!document.fullscreenElement) {
@@ -83,9 +114,6 @@ export default function PublicDisplay() {
       /* projector machines may block fullscreen; ignore */
     }
   }
-
-  const snap = snapPoll.data
-  const comp = snap?.competition
 
   return (
     <div className="flex min-h-screen flex-col bg-ink text-ivory">
@@ -147,14 +175,26 @@ export default function PublicDisplay() {
                 the school identities) and only the counter chip remains. */}
             <FloatingSchools comp={comp} lang={lang} released={comp.lifecycle === "released"} />
 
-            {/* center stage — full width, the school names float AROUND it */}
+            {/* center stage — full width, the school names float AROUND it.
+                Audience flow: welcome/ads → access codes (join) → ready →
+                live quiz → released standings → thank-you ending. */}
             <div className={`relative flex flex-1 flex-col ${comp.lifecycle === "released" ? "mt-4" : "mt-6"}`}>
-              {comp.lifecycle === "draft" || comp.lifecycle === "prepared" || comp.lifecycle === "lobby" ? (
-                <WelcomeBoard comp={comp} lang={lang} />
+              {preStart && preBoard === "codes" ? (
+                <CodesBoard codes={codesPoll.data?.codes ?? []} totals={codesPoll.data!.totals} lang={lang} />
+              ) : preStart && preBoard === "ready" ? (
+                <ReadyBoard comp={comp} lang={lang} />
               ) : comp.lifecycle === "running" || comp.lifecycle === "paused" ? (
                 <LiveBoard comp={comp} lang={lang} paused={comp.lifecycle === "paused"} />
               ) : comp.lifecycle === "released" ? (
                 <ReleasedBoard comp={comp} lang={lang} />
+              ) : ["finished", "finalized", "archived"].includes(comp.lifecycle) ? (
+                /* 2026-12-02: the host clicked Finish → the room sees the
+                    ENDING screen ("this event has ended" + winner congrats +
+                    advertiser block) immediately — "check back shortly" was
+                    the wrong message for a concluded event. */
+                <ThankYouBoard comp={comp} lang={lang} />
+              ) : preStart ? (
+                <WelcomeBoard comp={comp} lang={lang} />
               ) : (
                 <IntermissionBoard comp={comp} lang={lang} />
               )}
@@ -281,6 +321,139 @@ function WelcomeBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "n
         <span className="text-xs font-semibold uppercase tracking-wide">
           {lang === "ne" ? "विद्यालय तयार" : "schools ready"}
         </span>
+      </p>
+    </section>
+  )
+}
+
+/* ---------------------------------------------------------------- access codes (join phase) */
+
+/** Nine accessible-on-dark accent colors — stable per code (hashed from the
+ *  code text), same kit as the /access-codes billboard, so cards never
+ *  shift color as the grid reflows when codes are redeemed. */
+const CODE_COLORS = [
+  { main: "#7db99a", soft: "rgba(125, 185, 154, 0.14)" }, // leaf
+  { main: "#e3a44b", soft: "rgba(227, 164, 75, 0.14)" }, // amber
+  { main: "#d9827c", soft: "rgba(217, 130, 124, 0.14)" }, // terracotta
+  { main: "#a8b98c", soft: "rgba(168, 185, 140, 0.14)" }, // sage
+  { main: "#e8dfc8", soft: "rgba(232, 223, 200, 0.13)" }, // cream
+  { main: "#cf9ba4", soft: "rgba(207, 155, 164, 0.14)" }, // dusty rose
+  { main: "#8fb8c9", soft: "rgba(143, 184, 201, 0.14)" }, // steel teal
+  { main: "#c9a86a", soft: "rgba(201, 168, 106, 0.14)" }, // honey
+  { main: "#b7a3d4", soft: "rgba(183, 163, 212, 0.13)" }, // soft violet
+]
+
+function colorForCode(code: string) {
+  let h = 0
+  for (let i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) >>> 0
+  return CODE_COLORS[h % CODE_COLORS.length]!
+}
+
+/**
+ * CodesBoard — the join phase on the projector: issued access codes so the
+ * room can read and copy them onto /join. A redeemed code vanishes from the
+ * grid; once every code is redeemed the phase hands over to ReadyBoard.
+ * Driven by the public codes read (?public=1) — the projector needs no
+ * sign-in, and the endpoint serves codes only while the event is pre-start.
+ */
+function CodesBoard({
+  codes, totals, lang,
+}: {
+  codes: { id: string; code: string; schoolName: string | null }[]
+  totals: { total: number; redeemed: number; available: number }
+  lang: "en" | "ne"
+}) {
+  return (
+    <section className="flex flex-1 flex-col items-center justify-center">
+      <h2 className="font-editorial text-center text-4xl font-semibold tracking-tight qs-wrap-anywhere lg:text-5xl">
+        {lang === "ne" ? "पहुँच कोडहरू" : "Access codes"}
+      </h2>
+      <p className="qs-clock mt-2 text-lg font-bold text-ivory">
+        <span className="text-leaf">{totals.available}</span>
+        <span className="ml-1 text-xs font-semibold uppercase tracking-wide text-ivory/60">
+          {lang === "ne" ? "उपलब्ध" : "available"}
+        </span>
+        <span className="mx-2 text-ivory/30">·</span>
+        <span className="text-gold">{totals.redeemed}</span>
+        <span className="ml-1 text-xs font-semibold uppercase tracking-wide text-ivory/60">
+          {lang === "ne" ? "प्रयोग भयो" : "redeemed"}
+        </span>
+        <span className="mx-2 text-ivory/30">·</span>
+        <span className="text-ivory">{totals.total}</span>
+        <span className="ml-1 text-xs font-semibold uppercase tracking-wide text-ivory/60">
+          {lang === "ne" ? "जम्मा" : "total"}
+        </span>
+      </p>
+
+      <ul className="mt-6 flex w-full flex-wrap items-stretch justify-center gap-3">
+        {codes.map((c) => {
+          const color = colorForCode(c.code)
+          return (
+            <li
+              key={c.id}
+              className="qs-display-rise relative flex w-[240px] min-h-[140px] flex-col items-center justify-center gap-1 rounded-[16px] border border-ivory/10 px-3 py-4 text-center"
+              style={{
+                background: `linear-gradient(160deg, ${color.soft}, rgba(255,252,244,0.04) 65%), rgba(10,20,28,0.35)`,
+                boxShadow: `inset 3px 0 0 0 ${color.main}, 0 1px 2px rgba(0,0,0,0.25)`,
+              }}
+            >
+              <p
+                className="qs-clock text-[1.7rem] font-bold tracking-[0.16em] sm:text-[2rem]"
+                style={{ color: color.main, textShadow: `0 0 18px ${color.soft}` }}
+              >
+                {c.code}
+              </p>
+              {c.schoolName ? (
+                <p className="font-editorial qs-wrap-anywhere w-full text-[15px] font-semibold leading-tight text-ivory sm:text-base" title={c.schoolName}>
+                  {c.schoolName}
+                </p>
+              ) : (
+                <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-ivory/50">
+                  {lang === "ne" ? "आफ्नो विद्यालयको कोड" : "your school's code"}
+                </p>
+              )}
+              <span
+                className="mt-1.5 inline-flex animate-pulse items-center gap-1.5 rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                style={{ color: color.main, background: color.soft, border: `1px dashed ${color.main}55` }}
+              >
+                {lang === "ne" ? "उपलब्ध" : "Available"}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+
+      <p className="mt-6 text-center text-sm text-ivory/50">
+        {lang === "ne"
+          ? "सहभागीहरू: आफ्नो ल्यापटपमा /join खोल्नुहोस् र आफ्नो विद्यालयको कोड मात्र राख्नुहोस्।"
+          : "Participants: open /join on your laptop and enter ONLY your school's code."}
+      </p>
+    </section>
+  )
+}
+
+/* ---------------------------------------------------------------- ready (all codes redeemed) */
+
+/**
+ * ReadyBoard — the pre-event state after the join phase: every code is
+ * redeemed, the room is complete, the quiz starts on the host's word.
+ */
+function ReadyBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne" }) {
+  const readyCount = comp.schools.filter((s) => s.ready).length
+  return (
+    <section className="flex flex-1 flex-col items-center justify-center text-center">
+      <div className="flex h-24 w-24 items-center justify-center rounded-full bg-leaf/20">
+        <CheckCircle2 className="text-leaf" size={56} aria-hidden />
+      </div>
+      <h2 className="font-editorial mt-6 max-w-4xl text-3xl font-semibold leading-snug text-ivory lg:text-5xl">
+        {lang === "ne" ? "सबै विद्यालय सफलतापूर्वक सामेल भइसकेका छन्।" : "All schools have now joined successfully."}
+      </h2>
+      <p className="mt-4 max-w-2xl text-base font-semibold text-gold lg:text-lg">
+        {lang === "ne" ? "हामी क्विज चरणमा जान तयार छौं।" : "We are ready to move on to the Quiz phase."}
+      </p>
+      <p className="qs-clock mt-4 text-sm text-ivory/60">
+        {comp.schools.length} {lang === "ne" ? "विद्यालय जोडिए" : "schools joined"} · {readyCount}{" "}
+        {lang === "ne" ? "तयार" : "ready"}
       </p>
     </section>
   )
@@ -747,8 +920,10 @@ function CelebrationConfetti({ count = 96 }: { count?: number }) {
 }
 
 /** Rank accent kit — each podium rank wears its own metal, carried by the
- *  medal disc, the row tint AND the score color, so gold / silver / bronze
- *  read apart even across a hall at projector distance. */
+ *  medal disc, the row tint AND the score color, so gold / silver / bronze /
+ *  green read apart even across a hall at projector distance. Rank 4 joins
+ *  the podium (2026-12-02, user request: ranks 1–4 each get a distinct
+ *  special treatment). */
 const RANK_KIT: Record<number, {
   medalBg: string; medalText: string; halo: string
   rowBg: string; rowBorder: string; scoreText: string
@@ -768,10 +943,18 @@ const RANK_KIT: Record<number, {
     rowBg: "linear-gradient(120deg, rgba(205,154,106,0.28), rgba(205,154,106,0.08))",
     rowBorder: "rgba(205,154,106,0.50)", scoreText: "text-[#eccfa8]",
   },
+  4: {
+    medalBg: "bg-[#7db99a]", medalText: "text-ink", halo: "rgba(125,185,154,0.22)",
+    rowBg: "linear-gradient(120deg, rgba(125,185,154,0.26), rgba(125,185,154,0.07))",
+    rowBorder: "rgba(125,185,154,0.46)", scoreText: "text-[#b6d9c5]",
+  },
 }
 
 function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne" }) {
-  // released standings only — never more than the host released
+  // released standings only — never more than the host released. READ THE
+  // PUBLIC SNAPSHOT (?public=1): the projector is anonymous — the session-
+  // required staff branch of the results endpoint answered 401 here, so the
+  // winners podium NEVER loaded (BUG found 2026-12-02 end-of-flow audit).
   const poll = usePolling(
     useCallback(
       () => apiGet<{
@@ -783,11 +966,13 @@ function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
           revision: number; releasedAt: string; note: string | null
           rows: { schoolId: string; code: string; name: string; combined: number; rank: number | null }[]
         }
-      }>(`/api/competitions/${comp.id}/results`),
+      }>(`/api/competitions/${comp.id}/results?public=1`).catch(() => null),
       [comp.id]
     ),
     { intervalMs: 5000 }
   )
+  // advertiser block (logo + message) — the ceremony's sponsor beat
+  const ad = useSiteAd()
   const d = poll.data
   const released = d?.released ?? null
   const rows = released?.rows ?? d?.rows ?? []
@@ -813,14 +998,14 @@ function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
         </p>
       ) : (
         <>
-          {/* the podium — top 3 in their own metals (gold / silver /
-              bronze) carried by BOTH the medal disc and the row tint, so
-              the ranks read apart across the room. The champion rises
-              last, wears the crown and a light shimmer sweep. Release
-              metadata lives on the results sheet — the projector keeps
-              the ceremony clean. */}
+          {/* the podium — top 4 in their own metals (gold / silver / bronze /
+              green) carried by BOTH the medal disc and the row tint, so the
+              ranks read apart across the room. The champion rises last,
+              wears the crown and a light shimmer sweep. Release metadata
+              lives on the results sheet — the projector keeps the ceremony
+              clean. */}
           <ol className="mt-3 w-full max-w-4xl space-y-2 lg:mt-4">
-            {rows.slice(0, 3).map((r, i) => {
+            {rows.slice(0, 4).map((r, i) => {
               const rankNo = r.rank ?? i + 1
               const kit = RANK_KIT[rankNo] ?? RANK_KIT[3]!
               const champion = rankNo === 1
@@ -875,12 +1060,12 @@ function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
           </ol>
 
           {/* everyone else — compact list, same school-icon treatment */}
-          {rows.length > 3 && (
+          {rows.length > 4 && (
             <div
               className="qs-podium-rise mt-2.5 w-full max-w-3xl rounded-[16px] border border-ivory/10 bg-ivory/5 px-5 py-1.5"
               style={{ ["--rise-delay" as string]: "1.35s" }}
             >
-              {rows.slice(3).map((r) => (
+              {rows.slice(4).map((r) => (
                 <div key={r.schoolId} className="flex items-center gap-3 border-b border-ivory/10 py-1 last:border-0">
                   <span className="qs-clock flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ivory/10 text-xs font-bold text-ivory/80">
                     {r.rank}
@@ -903,6 +1088,17 @@ function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
         <Trophy size={14} aria-hidden />
         {lang === "ne" ? "पूरा नतिजा हेर्नुहोस्" : "View full results"}
       </a>
+      {/* the closing beat of the ceremony — a quiet thank-you under the podium */}
+      {hasRows && (
+        <p className="qs-podium-rise mt-3 flex items-center gap-2 text-sm font-semibold text-ivory/70" style={{ ["--rise-delay" as string]: "1.55s" }}>
+          <HeartHandshake size={15} className="text-gold/80" aria-hidden />
+          {lang === "ne" ? "सहभागिताका लागि धन्यवाद — फेरि भेटौंला।" : "Thank you for joining — see you at the next event."}
+        </p>
+      )}
+      {/* the advertiser beat: sponsor logo + message under the ceremony */}
+      <div className="qs-podium-rise" style={{ ["--rise-delay" as string]: "1.6s" }}>
+        <AdStrip lang={lang} ad={ad} />
+      </div>
       {rows.length > 0 && rows[0]!.rank === rows[1]?.rank && (
         <p className="qs-podium-rise mt-3 text-sm font-bold text-gold" style={{ ["--rise-delay" as string]: "1.6s" }}>
           {lang === "ne" ? "बराबर अङ्क — साझा विजेता" : "Tied scores — shared winners"}
@@ -932,6 +1128,108 @@ function IntermissionBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en"
       <p className="mt-3 text-lg text-ivory/60">
         {lang === "ne" ? "केही समय पछि फेरि हेर्नुहोस्।" : "Check back shortly."}
       </p>
+    </section>
+  )
+}
+
+/* ---------------------------------------------------------------- thank you (the ending) */
+
+/** SiteContent slice the ending screens need (public GET /api/site). */
+interface SiteAd {
+  adEnabled: boolean
+  adLine: { en: string; ne: string }
+  adLogoUrl: string
+}
+
+/** The advertiser block source: admin-editable site content (public read). */
+function useSiteAd() {
+  return usePolling(
+    useCallback(() => apiGet<{ content: SiteAd }>("/api/site").catch(() => null), []),
+    { intervalMs: 12000 }
+  )
+}
+
+/**
+ * AdStrip — the advertiser logo + message (2026-12-02): rendered on the
+ * event-ended screens (thank-you board and the winners ceremony) when the
+ * admin has enabled the announcement line. Nothing renders while disabled
+ * or empty — the ending screens never show a dead placeholder.
+ */
+function AdStrip({ lang, ad }: { lang: "en" | "ne"; ad: ReturnType<typeof useSiteAd> }) {
+  const c = ad?.data?.content
+  if (!c?.adEnabled) return null
+  const line = c.adLine?.[lang]?.trim() ?? ""
+  const logo = (c.adLogoUrl ?? "").trim()
+  if (!line && !logo) return null
+  return (
+    <div className="mt-5 flex flex-col items-center gap-1.5 rounded-[16px] border border-ivory/15 bg-ivory/5 px-6 py-3">
+      <p className="text-[9px] font-bold uppercase tracking-[0.28em] text-ivory/40">
+        {lang === "ne" ? "विज्ञापन" : "Advertisement"}
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {logo && (
+          // admin-configured URL: only ever an in-app media path or an
+          // explicit https source (validateAdLogoUrl guards the write path)
+          <img src={logo} alt="" className="h-10 w-auto max-w-[180px] object-contain" />
+        )}
+        {line && <p className="max-w-xl text-sm font-semibold leading-6 text-gold/85 qs-wrap-anywhere">{line}</p>}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * ThankYouBoard — the final screen of the audience flow: the host has
+ * finished (or archived) the event. "This event has ended", congratulations
+ * to the top rankers, a warm thank-you to the participants, and the
+ * advertiser block (logo + message). Standings stay reachable one click
+ * away once released.
+ */
+function ThankYouBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne" }) {
+  // released standings for the winner congratulations (public snapshot)
+  const resPoll = usePolling(
+    useCallback(
+      () =>
+        apiGet<{
+          released?: null | {
+            rows: { schoolId: string; name: string; rank: number | null }[]
+          }
+        }>(`/api/competitions/${comp.id}/results?public=1`).catch(() => null),
+      [comp.id]
+    ),
+    { intervalMs: 8000 }
+  )
+  const ad = useSiteAd()
+  const top = (resPoll.data?.released?.rows ?? []).filter((r) => (r.rank ?? 99) <= 3).slice(0, 3)
+  return (
+    <section className="flex flex-1 flex-col items-center justify-center text-center">
+      <div className="qs-champion-glow flex h-20 w-20 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
+        <HeartHandshake className="text-gold" size={44} aria-hidden />
+      </div>
+      <h2 className="font-editorial mt-6 max-w-4xl text-4xl font-semibold leading-tight qs-wrap-anywhere lg:text-6xl">
+        {lang === "ne" ? "धन्यवाद!" : "Thank you!"}
+      </h2>
+      <p className="mt-4 max-w-2xl text-xl font-semibold text-gold lg:text-2xl">
+        {lang === "ne" ? "कार्यक्रम समाप्त भयो — सहभागिताका लागि धन्यवाद।" : "This event has ended — thank you for being part of it."}
+      </p>
+      {/* the winners beat: congratulations to the top rankers, by name */}
+      {top.length > 0 && (
+        <p className="mt-4 flex max-w-3xl flex-wrap items-center justify-center gap-2 text-lg font-semibold text-ivory/90">
+          <Crown size={18} className="text-gold" aria-hidden />
+          {lang === "ne"
+            ? `बधाई हार — ${top.map((r) => r.name).join(", ")}`
+            : `Congratulations to our top rankers — ${top.map((r) => r.name).join(", ")}`}
+        </p>
+      )}
+      <a
+        href={`/results?public=1&event=${comp.code}`}
+        className="mt-6 inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-5 py-2 text-sm font-bold text-gold qs-transition hover:bg-gold/20"
+      >
+        <Trophy size={14} aria-hidden />
+        {lang === "ne" ? "नतिजा हेर्नुहोस्" : "View results"}
+      </a>
+      {/* the advertiser beat: sponsor logo + message */}
+      <AdStrip lang={lang} ad={ad} />
     </section>
   )
 }

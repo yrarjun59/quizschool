@@ -3,11 +3,11 @@
 import { useCallback, useState } from "react"
 import Image from "next/image"
 import { Brand } from "@/components/shell"
-import { apiGet, ApiCallError } from "@/lib/client/api"
-import { useLang, useMe, usePolling } from "@/lib/client/hooks"
+import { apiGet } from "@/lib/client/api"
+import { useLang, usePolling } from "@/lib/client/hooks"
 import { Button } from "@/components/ui/button"
 import { motion, AnimatePresence } from "framer-motion"
-import { Maximize, Minimize, CheckCircle2, Ticket, Loader2, LogIn } from "lucide-react"
+import { Maximize, Minimize, CheckCircle2, Ticket, Loader2 } from "lucide-react"
 
 // ---------------------------------------------------------------- types
 
@@ -60,17 +60,15 @@ function colorForCode(code: string) {
 
 /**
  * /access-codes — the billboard for the host-generated access codes.
- * Needs a host/owner/presenter session on this machine for the code sheet;
- * everything else is read-only. REDEEMED CODES DISAPPEAR from the grid the
- * moment they are used — the next available code takes their place — and
- * once every code is redeemed the board confirms all schools are in and
- * the Quiz phase is ready.
+ * Works WITHOUT a sign-in: reads the public code sheet (?public=1 — issued
+ * SCHOOL codes only, served by the API only while the event is pre-start).
+ * REDEEMED CODES DISAPPEAR from the grid the moment they are used — the
+ * next available code takes their place — and once every code is redeemed
+ * the board confirms all schools are in and the Quiz phase is ready.
  */
 export default function AccessCodesPage() {
   const { lang } = useLang()
-  const me = useMe()
   const [fullscreen, setFullscreen] = useState(false)
-  const [authBlocked, setAuthBlocked] = useState(false)
 
   // deep link: /access-codes?event=<id>
   const [linkedEventId] = useState<string | null>(() => {
@@ -101,18 +99,15 @@ export default function AccessCodesPage() {
     { intervalMs: 15000, paused: !eventId }
   )
 
-  // the code sheet — host/owner/presenter auth; 401/403 → friendly screen
+  // the code sheet — public read (issued codes only), no sign-in needed
   const codesPoll = usePolling(
-    useCallback(() => {
-      if (!eventId) return Promise.resolve(null)
-      return apiGet<CodesSheet>(`/api/competitions/${eventId}/codes`).catch((e) => {
-        if (e instanceof ApiCallError && (e.status === 401 || e.status === 403)) {
-          setAuthBlocked(true)
-        }
-        throw e
-      })
-    }, [eventId]),
-    { intervalMs: 2000, paused: !eventId || authBlocked }
+    useCallback(
+      () => (eventId
+        ? apiGet<CodesSheet>(`/api/competitions/${eventId}/codes?public=1`).catch(() => null)
+        : Promise.resolve(null)),
+      [eventId]
+    ),
+    { intervalMs: 2000, paused: !eventId }
   )
 
   async function toggleFullscreen() {
@@ -130,35 +125,6 @@ export default function AccessCodesPage() {
   }
 
   // ---- guards ----
-  if (me === "loading") {
-    return <AccessCodesShell lang={lang} fullscreen={fullscreen} onFullscreen={toggleFullscreen}><DarkLoading lang={lang} /></AccessCodesShell>
-  }
-  if (!me || authBlocked) {
-    return (
-      <AccessCodesShell lang={lang} fullscreen={fullscreen} onFullscreen={toggleFullscreen}>
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
-          <Ticket className="text-gold/80" size={56} aria-hidden />
-          <h2 className="font-editorial max-w-3xl text-3xl font-semibold leading-snug lg:text-4xl">
-            {lang === "ne"
-              ? "सञ्चालकले पहिले कोड उत्पादन गर्नुपर्छ — यो स्क्रिनले कोड बनिसकेपछि मात्र देखाउँछ।"
-              : "The host must generate codes first — this screen shows the event's access codes once the host has created them."}
-          </h2>
-          <p className="max-w-xl text-sm leading-6 text-ivory/60">
-            {lang === "ne"
-              ? "(यो यन्त्रमा सञ्चालक / मालिक / प्रस्तोताका रूपमा साइन इन गर्नुहोस्।)"
-              : "(Sign in as host/owner/presenter on this machine.)"}
-          </p>
-          <a
-            href="/"
-            className="mt-2 inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-5 py-2.5 text-sm font-bold text-gold qs-transition hover:bg-gold/20"
-          >
-            <LogIn size={15} aria-hidden />
-            {lang === "ne" ? "साइन इन पृष्ठमा जानुहोस्" : "Go to the sign-in page"}
-          </a>
-        </div>
-      </AccessCodesShell>
-    )
-  }
   if (!eventId) {
     const waiting = joinPoll.data === null
     return (

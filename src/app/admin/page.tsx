@@ -74,17 +74,23 @@ interface SiteContentValue {
   welcomeMessage: SiteBilingual
   adLine: SiteBilingual
   adEnabled: boolean
+  /** advertiser logo (single string, NOT bilingual) — shown on the
+   *  event-ended screens beside the announcement line */
+  adLogoUrl: string
   footerLine: SiteBilingual
   joinLine: SiteBilingual
 }
 
 type SiteTextField = keyof Omit<SiteContentValue, "adEnabled">
+/** the BILINGUAL fields — adLogoUrl is a plain string and edits through its
+ *  own dedicated input, never through the per-language field list */
+type SiteBilingualField = Exclude<SiteTextField, "adLogoUrl">
 
-const SITE_TEXT_FIELDS: { key: SiteTextField; en: string; ne: string; long?: boolean }[] = [
+const SITE_TEXT_FIELDS: { key: SiteBilingualField; en: string; ne: string; long?: boolean }[] = [
   { key: "heroTitle", en: "Hero title (the ONE landing line)", ne: "शीर्षक (ल्यान्डिङको एउटै लाइन)" },
   { key: "heroSub", en: "Hero subtitle (kept in storage; not rendered on the landing)", ne: "उपशीर्षक (सुरक्षित; ल्यान्डिङमा देखिँदैन)", long: true },
   { key: "welcomeMessage", en: "Welcome message (kept in storage; not rendered on the landing)", ne: "स्वागत सन्देश (सुरक्षित; ल्यान्डिङमा देखिँदैन)", long: true },
-  { key: "adLine", en: "Announcement line (kept in storage; not rendered on the landing)", ne: "घोषणा पङ्क्ति (सुरक्षित; ल्यान्डिङमा देखिँदैन)" },
+  { key: "adLine", en: "Announcement line (shown on the event-ended screens with the advertiser logo)", ne: "घोषणा पङ्क्ति (कार्यक्रम-समाप्ति स्क्रिनमा विज्ञापक लोगोसँगै देखिन्छ)" },
   { key: "joinLine", en: "Join prompt (landing CTA)", ne: "सामेल हुने सन्देश (CTA)" },
   { key: "footerLine", en: "Footer line", ne: "फुटर पङ्क्ति" },
 ]
@@ -195,10 +201,11 @@ export default function AdminPage() {
   const siteLocked = siteForbidden
   const siteDirty = !!site && !!siteDraft && (
     siteDraft.adEnabled !== site.adEnabled ||
+    siteDraft.adLogoUrl !== site.adLogoUrl ||
     SITE_TEXT_FIELDS.some((f) => siteDraft[f.key].en !== site[f.key].en || siteDraft[f.key].ne !== site[f.key].ne)
   )
 
-  const setSiteText = (key: SiteTextField, l: "en" | "ne", v: string) => {
+  const setSiteText = (key: SiteBilingualField, l: "en" | "ne", v: string) => {
     setSiteDraft((cur) => {
       if (!cur) return cur
       const next: SiteContentValue = { ...cur }
@@ -216,6 +223,7 @@ export default function AdminPage() {
       }
     }
     if (siteDraft.adEnabled !== site.adEnabled) patch.adEnabled = siteDraft.adEnabled
+    if (siteDraft.adLogoUrl !== site.adLogoUrl) patch.adLogoUrl = siteDraft.adLogoUrl.trim()
     if (Object.keys(patch).length === 0) return
     setSiteBusy(true)
     try {
@@ -841,6 +849,30 @@ export default function AdminPage() {
                             onCheckedChange={(v) => setSiteDraft({ ...siteDraft, adEnabled: v })}
                             disabled={siteLocked}
                           />
+                        </div>
+
+                        {/* advertiser logo (single string): shown beside the
+                            announcement line on the event-ended screens */}
+                        <div>
+                          <Label htmlFor="sc-ad-logo" className="text-xs">
+                            {lang === "ne"
+                              ? "विज्ञापक लोगो URL (कार्यक्रम-समाप्ति स्क्रिनमा घोषणा पङ्क्तिसँगै देखिन्छ)"
+                              : "Advertiser logo URL (shown beside the announcement line on the event-ended screens)"}
+                          </Label>
+                          <Input
+                            id="sc-ad-logo"
+                            maxLength={500}
+                            disabled={siteLocked}
+                            placeholder="/api/media/… or https://…"
+                            value={siteDraft.adLogoUrl}
+                            onChange={(e) => setSiteDraft({ ...siteDraft, adLogoUrl: e.target.value })}
+                            className="h-9 rounded-[10px] bg-ivory text-sm"
+                          />
+                          <p className="mt-0.5 text-[11px] text-secondary-slate">
+                            {lang === "ne"
+                              ? "एप-भित्रको मिडिया पथ (/api/media/…) वा पूर्ण https लिङ्क; खाली राख्दा लोगो देखिँदैन।"
+                              : "An in-app media path (/api/media/…) or a full https link; leave empty for no logo."}
+                          </p>
                         </div>
                       </div>
                     </div>

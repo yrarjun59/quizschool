@@ -453,6 +453,31 @@
   animation-delay: var(--rise-delay, 0s);
 }
 
+/* Final-standings rank medals (2026-12-02): ranks 1–4 pop in on mount and
+   each breathes a halo in its OWN metal (gold / silver / bronze / green —
+   the rank kits its class selects). Compositor-only; the global
+   prefers-reduced-motion block above collapses both to an instant still. */
+@keyframes qs-rank-pop {
+  from { opacity: 0; transform: translateY(4px) scale(0.8); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.qs-rank {
+  animation: qs-rank-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.qs-rank-1, .qs-rank-2, .qs-rank-3, .qs-rank-4 {
+  animation:
+    qs-rank-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    qs-rank-halo 2.8s ease-in-out 500ms infinite;
+}
+.qs-rank-1 { --halo-color: 244, 181, 68; }   /* gold   */
+.qs-rank-2 { --halo-color: 200, 204, 212; }  /* silver */
+.qs-rank-3 { --halo-color: 205, 154, 106; }  /* bronze */
+.qs-rank-4 { --halo-color: 125, 185, 154; }  /* green  */
+@keyframes qs-rank-halo {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--halo-color, 244, 181, 68), 0.38); }
+  50%      { box-shadow: 0 0 0 6px rgba(var(--halo-color, 244, 181, 68), 0.10); }
+}
+
 /* Gold shimmer: a light bar sweeping across the champion row, then a
    pause off-screen (55%→100% holds) so the sweep reads as a moment,
    not a strobe. */

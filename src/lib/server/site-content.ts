@@ -14,10 +14,23 @@ export type Bilingual = { en: string; ne: string }
 export interface SiteContent {
   heroTitle: Bilingual
   heroSub: Bilingual
+  /** welcome copy on the projector welcome screen (pre-start) */
   welcomeMessage: Bilingual
-  /** rotating advertisement / announcement strip on the public page */
+  /** advertisement / announcement line — landing strip, projector welcome
+   *  screen and the event-ended screens (thank-you / winners ceremony) */
   adLine: Bilingual
   adEnabled: boolean
+  /** advertiser LOGO shown beside adLine on the event-ended screens
+   *  (public display thank-you / winners ceremony). A path ("/api/media/…")
+   *  or an absolute https URL; "" = no logo. (2026-12-02 ended-screen work) */
+  adLogoUrl: string
+  /** thank-you copy on the ending screens (thank-you board + the quiet
+   *  line under the winners podium) */
+  thankYouLine: Bilingual
+  /** header brand logo; "" = the built-in NepalGlobeLogo mark */
+  headerLogoUrl: string
+  /** footer credit logo; "" = the built-in Barna book mark */
+  footerLogoUrl: string
   footerLine: Bilingual
   /** join CTA copy on the landing page */
   joinLine: Bilingual
@@ -41,6 +54,13 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     ne: "अन्तर-विद्यालय क्विज च्याम्पियनसिप — QuizSchool प्लेटफर्ममा आयोजित",
   },
   adEnabled: true,
+  adLogoUrl: "",
+  thankYouLine: {
+    en: "This event has ended — thank you for being part of it.",
+    ne: "कार्यक्रम सम्पन्न भयो — सहभागिताका लागि धन्यवाद।",
+  },
+  headerLogoUrl: "",
+  footerLogoUrl: "",
   footerLine: {
     en: "System imagined & built by Barna",
     ne: "बर्नाद्वारा कल्पना र निर्माण",
@@ -57,6 +77,10 @@ const KEY_MAP: Record<keyof SiteContent, string> = {
   welcomeMessage: "welcome.message",
   adLine: "ad.line",
   adEnabled: "ad.enabled",
+  adLogoUrl: "ad.logo",
+  thankYouLine: "thanks.line",
+  headerLogoUrl: "header.logo",
+  footerLogoUrl: "footer.logo",
   footerLine: "footer.line",
   joinLine: "join.line",
 }
@@ -83,6 +107,7 @@ const BILINGUAL_KEYS = new Set([
   "heroSub",
   "welcomeMessage",
   "adLine",
+  "thankYouLine",
   "footerLine",
   "joinLine",
 ])
@@ -101,6 +126,32 @@ function validateBilingual(v: unknown, field: string): Bilingual {
   return { en, ne }
 }
 
+/** Logo URL validation (advertiser, header brand, footer credit). "" clears
+ *  the logo; otherwise the value must be a LOCAL path ("/api/media/…" or any
+ *  app-relative path) or an absolute http(s) URL, kept under 500 chars.
+ *  Pure — exported for the unit suite. */
+export function validateLogoUrl(value: unknown, field = "logo"): string {
+  const v = typeof value === "string" ? value.trim() : ""
+  if (v === "") return ""
+  if (v.length > 500) {
+    throw new DomainError("VALIDATION", `${field}: keep the URL under 500 characters.`, 400)
+  }
+  if (!v.startsWith("/") && !/^https?:\/\//i.test(v)) {
+    throw new DomainError(
+      "VALIDATION",
+      `${field} must be an app-relative path (starting with /) or an http(s) URL.`,
+      400
+    )
+  }
+  return v
+}
+
+/** Back-compat alias — the advertiser logo validator (ended screens). */
+export const validateAdLogoUrl = (value: unknown): string => validateLogoUrl(value, "adLogoUrl")
+
+/** Every editable logo field shares the same URL rules. */
+const LOGO_KEYS = new Set(["adLogoUrl", "headerLogoUrl", "footerLogoUrl"])
+
 /** Owner/host write: upsert each provided field, audit the change. */
 export async function writeSiteContent(
   actorUserId: string,
@@ -115,6 +166,8 @@ export async function writeSiteContent(
       encoded = JSON.stringify(validateBilingual(value, field))
     } else if (field === "adEnabled") {
       encoded = JSON.stringify(value === true)
+    } else if (LOGO_KEYS.has(field)) {
+      encoded = JSON.stringify(validateLogoUrl(value, field))
     } else {
       throw new DomainError("VALIDATION", `Unknown content field: ${field}`, 400)
     }

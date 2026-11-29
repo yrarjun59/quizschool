@@ -11,7 +11,8 @@ import { t } from "@/lib/i18n"
 import type { CompetitionDetail, CompetitionSummary } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Printer, Download, Trophy, Medal, Award, History, ExternalLink } from "lucide-react"
+import { RankMedal } from "@/components/rank-medal"
+import { Printer, Download, Trophy, History, ExternalLink } from "lucide-react"
 
 interface ReleasedSnapshot {
   revision: number
@@ -164,14 +165,13 @@ function ResultsInner() {
                   <li
                     key={row.schoolId}
                     className={`flex items-center gap-4 rounded-[16px] border p-4 ${
-                      row.rank === 1
-                        ? "border-gold/50 bg-gold/10"
-                        : "border-border bg-card"
+                      row.rank === 1 ? "border-gold/50 bg-gold/10" : "border-border bg-card"
                     }`}
                   >
-                    <span className="qs-clock flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ivory text-lg font-bold text-ink">
-                      {row.rank ?? i + 1}
-                    </span>
+                    {/* 2026-12-02: ranks 1–4 wear their own animated medal
+                        (gold trophy / silver / bronze / green award); the
+                        rest keep the plain numbered disc */}
+                    <RankMedal rank={row.rank ?? i + 1} size="md" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base font-bold text-ink">{row.name}</span>
                       <span className="font-mono text-xs text-secondary-slate">{row.code}</span>
@@ -329,25 +329,10 @@ function ResultsInner() {
                                   {rows.map((r) => (
                                     <tr key={r.schoolId} className="border-b border-border/60">
                                       <td className="py-2.5 pr-2">
-                                        {r.rank === 1 ? (
-                                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-gold text-ink" title="1st — gold">
-                                            <Trophy size={14} aria-label="1st place" />
-                                          </span>
-                                        ) : r.rank === 2 ? (
-                                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#c8ccd4] text-ink" title="2nd — silver">
-                                            <Medal size={14} aria-label="2nd place" />
-                                          </span>
-                                        ) : r.rank === 3 ? (
-                                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#cd9a6a] text-ink" title="3rd — bronze">
-                                            <Medal size={14} aria-label="3rd place" />
-                                          </span>
-                                        ) : r.rank === 4 ? (
-                                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-soft-green text-leaf" title="4th">
-                                            <Award size={14} aria-label="4th place" />
-                                          </span>
-                                        ) : (
-                                          <span className="qs-clock inline-flex h-7 w-7 items-center justify-center rounded-full bg-muted-sand text-xs font-bold text-secondary-slate">{r.rank ?? "—"}</span>
-                                        )}
+                                        {/* 2026-12-02: the shared animated rank
+                                            medal (1 gold trophy / 2 silver / 3
+                                            bronze / 4 green; plain beyond) */}
+                                        <RankMedal rank={r.rank} size="sm" />
                                       </td>
                                       <td className="py-2.5 pr-2 font-mono text-xs">{r.code}</td>
                                       <td className="py-2.5 pr-2 qs-wrap-anywhere">{r.name}</td>

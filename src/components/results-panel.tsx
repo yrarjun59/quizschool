@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "@/hooks/use-toast"
 import { StateLoading, StatePending } from "@/components/states"
-import { Trophy, Medal, Award, Download, Send, Wrench, RefreshCcw } from "lucide-react"
+import { RankMedal } from "@/components/rank-medal"
+import { Trophy, Download, Send, Wrench, RefreshCcw } from "lucide-react"
 
 interface ResultsState {
   access: "staff"
@@ -144,36 +145,10 @@ export function ResultsPanel({ competitionId }: { competitionId: string }) {
                 {d.rows.map((r) => (
                   <tr key={r.schoolId} className="border-b border-border/60">
                     <td className="py-2 pr-3">
-                      {(() => {
-                        // Batch 07: distinct rank icons — gold trophy (1st),
-                        // silver medal (2nd), bronze medal (3rd), award ribbon
-                        // (4th), plain number beyond; ties share a rank.
-                        if (r.rank === 1) return (
-                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-gold text-ink" title="1st — gold">
-                            <Trophy size={14} aria-label="1st place" />
-                          </span>
-                        )
-                        if (r.rank === 2) return (
-                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#c8ccd4] text-ink" title="2nd — silver">
-                            <Medal size={14} aria-label="2nd place" />
-                          </span>
-                        )
-                        if (r.rank === 3) return (
-                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#cd9a6a] text-ink" title="3rd — bronze">
-                            <Medal size={14} aria-label="3rd place" />
-                          </span>
-                        )
-                        if (r.rank === 4) return (
-                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-soft-green text-leaf" title="4th">
-                            <Award size={14} aria-label="4th place" />
-                          </span>
-                        )
-                        return (
-                          <span className="qs-clock inline-flex h-7 w-7 items-center justify-center rounded-full bg-muted-sand text-xs font-bold text-secondary-slate">
-                            {r.rank ?? "—"}
-                          </span>
-                        )
-                      })()}
+                      {/* 2026-12-02: the shared animated rank medal — gold
+                          trophy (1st), silver (2nd), bronze (3rd), green
+                          award (4th), plain number beyond; ties share a rank. */}
+                      <RankMedal rank={r.rank} size="sm" />
                     </td>
                     <td className="py-2 pr-3 font-mono text-xs">{r.code}</td>
                     <td className="py-2 pr-3 qs-wrap-anywhere">{r.name}</td>

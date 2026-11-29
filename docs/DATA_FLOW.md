@@ -108,6 +108,24 @@ Gates (all server-enforced, `assertStartGates`):
 4. `endCompetition` — sets `finishedAt` (elapsed timer freezes), expires all
    unused codes, revokes device registries and leases.
 
+## 4b. The ENDING screens (finish → release → thank-you)
+
+What every surface shows once the host clicks **Finish** (2026-12-02):
+
+| Surface | Event finished / finalized | Released | Archived |
+|---|---|---|---|
+| Participant desk (`/lobby`) | **Thank-you ended card** ("The event has ended — standings appear once released") | **Final standings** — released rows, ranks 1–4 in their own animated medals (gold trophy / silver / bronze / green award), others plain; own row highlighted + "Your school finished #N" | standings stay |
+| Public display (`/display`) | **ThankYouBoard** — "This event has ended", congratulations to the top-3 by name (from the released snapshot), **advertiser block** (logo + line) | **ReleasedBoard** — podium (top 4, per-rank metals + confetti), closing thank-you, advertiser block | ThankYouBoard |
+| Public results (`/results?public=1`) | released rows once published | same — ranks 1–4 animated medals | same |
+
+- The advertiser block reads the admin-editable **site content**
+  (`GET /api/site`): `adLine` (bilingual) + `adLogoUrl` (path or https URL,
+  validated by `validateAdLogoUrl`; edited in Admin → Site content).
+  Disabled/empty → nothing renders.
+- `ReleasedBoard` reads the **public** snapshot (`/results?public=1`) — the
+  projector is anonymous; the session-required staff branch answered 401
+  there before (fixed 2026-12-02).
+
 ## 5. Normal Quiz data flow (host steers, one command per action)
 
 ```

@@ -63,13 +63,44 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession(req)
-  if (!session) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
   const { id: rawParam } = await params
   // ?event= may carry the short event CODE — resolve and use the internal id
   const compResolved = await resolveCompetition(rawParam)
   if (!compResolved) return jsonError("NOT_FOUND", "Event not found.", 404)
   const competitionId = compResolved.id
+
+  // PUBLIC READ (?public=1, no session): the audience projector shows the
+  // issued codes so participants can copy them onto /join — that is the
+  // billboard's purpose, the room reads these codes off the screen anyway.
+  // Deliberately narrow: only while the event is PRE-START
+  // (draft/prepared/lobby), only status:"issued" SCHOOL codes (code +
+  // school name — never hashes, never redeemed/revoked/expired rows), plus
+  // the count totals. Once the event starts the public read serves an
+  // empty sheet — nothing leaks mid-quiz.
+  const publicView = req.nextUrl.searchParams.get("public") === "1"
+  const session = await getSession(req)
+  if (!session) {
+    if (!publicView) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
+    if (!["draft", "prepared", "lobby"].includes(compResolved.lifecycle)) {
+      // started or over — the billboard phase is over, serve nothing
+      return NextResponse.json({
+        public: true,
+        codes: [],
+        totals: { total: 0, redeemed: 0, available: 0 },
+      })
+    }
+    const sheet = await listCodes(competitionId)
+    const issued = sheet.codes.filter((c) => c.status === "issued")
+    return NextResponse.json({
+      public: true,
+      codes: issued.map((c) => ({ id: c.id, code: c.code, schoolName: c.schoolName })),
+      totals: {
+        total: sheet.totals.total,
+        redeemed: sheet.totals.redeemed,
+        available: issued.length,
+      },
+    })
+  }
 
   const role = await requireRole(session.user.id, competitionId, ["HOST", "OWNER", "PRESENTER"])
   if (!role.ok) {

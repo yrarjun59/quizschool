@@ -15,10 +15,11 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { motion } from "framer-motion"
+import { RankMedal } from "@/components/rank-medal"
 import {
   CheckCircle2, Hourglass, MonitorUp, Volume2, HandMetal, Megaphone, Eye,
   XCircle, HelpCircle, SkipForward, TimerOff, Trophy, TriangleAlert, ShieldAlert,
-  LogOut, Loader2, Mic,
+  LogOut, Loader2, Mic, HeartHandshake,
 } from "lucide-react"
 
 interface StatsPayload {
@@ -121,6 +122,24 @@ export default function ParticipantLobby() {
       [eventId, isSchool]
     ),
     { intervalMs: 1000, paused: !eventId || !isSchool }
+  )
+
+  // 2026-12-02 END OF EVENT: once the event has finished, the desk follows
+  // the results — the released standings (ranked, with the animated rank
+  // medals) appear here when the host releases them, and a thank-you card
+  // covers the window before the release. Participants read ONLY the
+  // released snapshot (access:"public" branch of the results endpoint).
+  const eventEnded = !!snapPoll.data?.competition &&
+    ["finished", "finalized", "released", "archived"].includes(snapPoll.data.competition.lifecycle)
+  const finalPoll = usePolling(
+    useCallback(
+      () =>
+        eventId && eventEnded && isSchool
+          ? apiGet<FinalResultsPayload>(`/api/competitions/${eventId}/results`).catch(() => null)
+          : Promise.resolve(null),
+      [eventId, eventEnded, isSchool]
+    ),
+    { intervalMs: 5000, paused: !eventId || !eventEnded || !isSchool }
   )
 
   // focus telemetry (best-effort, debounced): visibility + fullscreen + blur.
@@ -317,17 +336,29 @@ export default function ParticipantLobby() {
               </div>
             </div>
 
-            {/* DESK MODE PRIORITY (BUG-11 fix 2026-12-01): live Quick
-                question first, then the module the host is actually driving.
-                The Rapid tally / completed cards used to win over everything
-                — but the school snapshot keeps finished+stats forever after
-                a Rapid run, so when the host started the NEXT Normal round
-                the desk stayed stuck on the stale tally (participants saw no
-                update while the host screen behaved normally). Order now:
-                Quick question > live Normal > Rapid tally > completed >
-                waiting. Keyed by questionId: each new question REMOUNTS the
-                desk so the armed selection resets naturally. */}
-            {quickLive && quickPoll.data?.question && !quickPoll.data.finished ? (
+            {/* DESK MODE PRIORITY (BUG-11 fix 2026-12-01 + end-of-event
+                2026-12-02): a FINISHED event takes over the desk first — the
+                released standings (ranked, animated medals) once the host
+                releases them, otherwise the thank-you ended card. The stale
+                Rapid tally / pre-start lobby must never resurface here.
+                Then the live chain: Quick question > live Normal > Rapid
+                tally > completed > waiting. Keyed by questionId: each new
+                question REMOUNTS the desk so the armed selection resets. */}
+            {eventEnded ? (
+              finalPoll.data?.released?.rows?.length ? (
+                <div className="mx-auto mt-8 w-full max-w-[680px] flex-1">
+                  <FinalStandingsCard
+                    lang={lang}
+                    released={finalPoll.data.released}
+                    mySchoolId={comp.mySchoolId}
+                  />
+                </div>
+              ) : (
+                <div className="mx-auto mt-8 w-full max-w-[680px] flex-1">
+                  <EventEndedCard lang={lang} />
+                </div>
+              )
+            ) : quickLive && quickPoll.data?.question && !quickPoll.data.finished ? (
               <div className="mx-auto mt-8 w-full max-w-[760px] flex-1">
                 <QuickFireScreen
                   key={quickPoll.data.question.questionId}
@@ -1235,6 +1266,114 @@ function QuickFireScreen(props: { eventId: string; lang: "en" | "ne"; q: QuickSt
           )}
         </>
       )}
+    </div>
+  )
+}
+
+// ================================================================ end of event
+
+/** Public results payload (SCHOOL role → access:"public" branch):
+ *  the released snapshot only — never premature standings. */
+interface FinalResultsPayload {
+  access: "public"
+  released: null | {
+    revision: number
+    releasedAt: string
+    releasedBy?: string
+    note?: string | null
+    rows: { schoolId: string; code: string; name: string; normal?: number; quick?: number; combined: number; rank: number | null }[]
+  }
+}
+
+/**
+ * FinalStandingsCard — the participant desk's final results (2026-12-02):
+ * the released standings with the shared animated rank medals — ranks 1–4
+ * each wear their own medal (gold trophy / silver / bronze / green award),
+ * everyone beyond keeps the plain numbered disc. The school's own row is
+ * highlighted and its rank is called out; the winners are congratulated
+ * and the desk closes with a thank-you.
+ */
+function FinalStandingsCard({
+  lang, released, mySchoolId,
+}: {
+  lang: "en" | "ne"
+  released: NonNullable<FinalResultsPayload["released"]>
+  mySchoolId: string | null
+}) {
+  const mine = released.rows.find((r) => r.schoolId === mySchoolId) ?? null
+  return (
+    <div className="rounded-[18px] border border-gold/40 bg-card p-6 qs-card-shadow sm:p-8">
+      <div className="text-center">
+        <div className="qs-champion-glow mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
+          <Trophy className="text-[#8a6a1f]" size={30} aria-hidden />
+        </div>
+        <h2 className="font-editorial mt-4 text-2xl font-semibold text-ink">
+          {lang === "ne" ? "अन्तिम नतिजा" : "Final standings"}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-secondary-slate">
+          {lang === "ne"
+            ? "विजेताहरूलाई बधाई! सहभागिताका लागी सबै विद्यालयलाई धन्यवाद।"
+            : "Congratulations to the winners — and thank you to every participating school."}
+        </p>
+        {mine?.rank != null && (
+          <p className="mx-auto mt-3 w-fit rounded-full border border-leaf/40 bg-soft-green px-4 py-1.5 text-sm font-bold text-leaf">
+            {lang === "ne"
+              ? `तपाईंको विद्यालय: दर्जा #${mine.rank}`
+              : `Your school finished #${mine.rank}`}
+          </p>
+        )}
+      </div>
+
+      <ol className="mt-6 space-y-2.5">
+        {released.rows.map((row, i) => {
+          const own = row.schoolId === mySchoolId
+          return (
+            <li
+              key={row.schoolId}
+              className={`flex items-center gap-3 rounded-[14px] border p-3 ${
+                own ? "border-leaf/50 bg-soft-green/50" : row.rank === 1 ? "border-gold/40 bg-gold/10" : "border-border bg-ivory"
+              }`}
+            >
+              <RankMedal rank={row.rank ?? i + 1} size="md" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-ink qs-wrap-anywhere">{row.name}</span>
+                <span className="font-mono text-[11px] text-secondary-slate">{row.code}</span>
+              </span>
+              <span className={`qs-clock text-xl font-bold ${row.combined < 0 ? "text-destructive" : "text-leaf"}`}>
+                {row.combined}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+
+      <p className="mt-5 flex items-center justify-center gap-2 text-center text-xs font-semibold text-secondary-slate">
+        <HeartHandshake size={14} className="text-[#8a6a1f]" aria-hidden />
+        {lang === "ne" ? "सहभागिताका लागि धन्यवाद — फेरि भेटौंला।" : "Thank you for joining — see you at the next event."}
+      </p>
+    </div>
+  )
+}
+
+/**
+ * EventEndedCard — the thank-you ending screen for participant desks
+ * (2026-12-02): shown once the host finishes the event and until the
+ * released standings replace it on the desk.
+ */
+function EventEndedCard({ lang }: { lang: "en" | "ne" }) {
+  return (
+    <div className="rounded-[18px] border border-gold/40 bg-card p-8 text-center qs-card-shadow">
+      <div className="qs-champion-glow mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
+        <HeartHandshake size={30} className="text-[#8a6a1f]" aria-hidden />
+      </div>
+      <h2 className="font-editorial mt-4 text-2xl font-semibold text-ink">
+        {lang === "ne" ? "कार्यक्रम समाप्त भयो" : "The event has ended"}
+      </h2>
+      <p className="mt-2 text-sm leading-6 text-secondary-slate">
+        {lang === "ne"
+          ? "सहभागिताका लागि धन्यवाद! विजेताहरूलाई बधाई — नतिजा प्रकाशित हुनासाथ यहीँ देखिन्छ।"
+          : "Thank you for participating — congratulations to the winners. Standings appear here as soon as the host releases them."}
+      </p>
     </div>
   )
 }

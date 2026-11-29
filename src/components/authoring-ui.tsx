@@ -266,8 +266,8 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
           <span className="flex min-w-0 items-center gap-1.5 text-[10px]">
             {q.answer && (
               <>
-                <span className="shrink-0 rounded-[6px] bg-leaf px-1.5 py-0.5 text-[10px] font-bold text-ivory">A</span>
-                <span className="truncate rounded-[6px] bg-muted-sand px-1.5 py-0.5 font-semibold text-ink">{q.answer}</span>
+                <span className="shrink-0 rounded-[6px] border border-border bg-ivory px-1.5 py-0.5 text-[10px] font-semibold text-secondary-slate">A</span>
+                <span className="truncate rounded-[6px] border border-leaf/40 bg-soft-green px-1.5 py-0.5 text-[11px] font-bold text-ink">{q.answer}</span>
               </>
             )}
             {q.media.length > 0 ? <span className="shrink-0 text-secondary-slate">· {q.media.length} media</span> : null}

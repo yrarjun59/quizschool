@@ -488,3 +488,64 @@ were deleted — DB back to skeleton (3 accounts). lint 0 · regression
 **State**: lint 0 · tests 70/70 · DB skeleton · handoff contract updated
 (auto-advance, mic gate, per-book confirms, play mode, runtime screen
 warning, Game Console naming) · checkpoint to follow.
+
+---
+
+## 2026-11-29 (late) — End-of-event flow audit + the ending screens (owner request)
+
+**Ask.** "Inspect the game logic end to end — start → round choice → Normal →
+Rapid → results → finish — verify the dataflow/state/sync, fix bugs, then
+eval + PR + docs."
+
+**Audit result (engine side VERIFIED sound).** Round chooser (ConsoleChooser
++ `launch.startRound`, mode isolation with sibling parking), Normal turn
+machine (rotation → random unused question → auto-publish → mic-gated
+verdicts → auto reveal → auto next turn), pass chains (half points /
+halving timer, timeout auto-advance, host-steered recipients),
+round-by-round flow with roundsComplete → "Proceed to Rapid Quiz", Rapid
+per-school permutations with the one shared timer, results ledger (shared
+ranks for ties, deliberate release, corrections) — all match the intended
+game law and are covered by the suite. The BREAKS were all in the
+end-of-event UX:
+
+1. **Participant desk never saw the ending** — after Finish, `/lobby`
+   resurfaced the pre-start lobby or froze on the stale Rapid tally; the
+   released standings never reached participants' screens. FIXED: ended
+   lifecycle (finished/finalized/released/archived) now takes over the desk
+   — `EventEndedCard` (thank-you) until release, then `FinalStandingsCard`
+   (ranked rows, own row highlighted + "Your school finished #N",
+   congratulations + thank-you) driven by the public results payload.
+2. **Ranks 2–4 were indistinct outside the staff table** — the public
+   results list styled only rank 1. FIXED: shared `RankMedal` component
+   (gold trophy / silver / bronze / green laurel for 1–4, plain disc beyond;
+   pop-in + per-metal halo, reduced-motion-safe via the global rule) now
+   used by the staff results table, the public results page, the results
+   panel and the participant standings.
+3. **Projector winners podium never loaded** — `ReleasedBoard` polled the
+   session-required results branch anonymously → 401 → empty podium
+   forever. FIXED: reads `/results?public=1` (public snapshot, like the
+   ThankYouBoard) with a `.catch` guard.
+4. **"Check back shortly" after Finish** — the public display showed the
+   intermission board for finished/finalized events. FIXED: finished,
+   finalized and archived all render `ThankYouBoard` ("This event has
+   ended"), which now also congratulates the top-3 by name (from the
+   released snapshot) and closes with the advertiser beat.
+5. **Advertiser logo + message were stored but never rendered** — `adLine`
+   sat in site content with "kept in storage" as its own label. FIXED:
+   `adLogoUrl` added to `SiteContent` (validated: app-relative path or
+   http(s) URL ≤ 500 chars — `validateAdLogoUrl`, unit-tested), an admin
+   Site-content editor field, and an `AdStrip` on the ThankYouBoard and the
+   winners ceremony (respecting `adEnabled`; disabled/empty → nothing).
+6. Display podium extended to the top 4 (`RANK_KIT[4]` green metal).
+
+**Verification.** fast signal 40/40 (unit+engine, 6 new validator tests) ·
+`tsc --noEmit` clean · lint 0 · production standalone built and run on an
+isolated stack (127.0.0.1:3101, fresh synthetic DB + 3 seeded accounts; the
+owner's :3000 server untouched) → full suite **86 pass / 0 fail** (134
+checks incl. integration 121-style + realtime 39/39) · API smoke on the
+eval server: PUT /api/site logo validation (bad scheme → 400 VALIDATION,
+path → 200 persisted, clear → 200), anonymous `/results?public=1` and all
+four desk pages 200.
+
+**State**: ready for review · commit follows · eval DB in /tmp/qs-eval-1202
+(scratch, disposable).
