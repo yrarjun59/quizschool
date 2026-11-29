@@ -72,11 +72,8 @@ export function sameOrigin(req: NextRequest): boolean {
   //
   // PRIMARY signal — Sec-Fetch-Site (Fetch Metadata), set by the browser and
   // NOT forgeable by page script: "same-origin"/"same-site" means the
-  // browser itself vouches the request came from our own origin. A hostile
-  // page can never make a browser send "same-origin" for a cross-site
-  // request, so this pass is safe on ANY proxy topology (hosted preview
-  // with rewritten Host included) and is what actually fixes login 403s
-  // there. "none" covers direct address-bar/navigation requests.
+  // browser itself vouches the request came from our own origin. "none"
+  // covers direct address-bar/navigation requests.
   const fetchSite = req.headers.get("sec-fetch-site")
   if (fetchSite === "same-origin" || fetchSite === "same-site" || fetchSite === "none") {
     return true
@@ -85,21 +82,18 @@ export function sameOrigin(req: NextRequest): boolean {
     // any other value (cross-site, same-origin-ish unknowns) — reject
     return false
   }
-  // No Sec-Fetch-Site (older browser or non-browser client): fall through
-  // to the Origin/Host comparison below. A missing Origin on a POST means
-  // curl/tests — allowed so operational scripts keep working.
+  // R2 hardening (prev-migration P1): a request with NEITHER Fetch Metadata
+  // NOR an Origin header is no longer silently trusted — operational scripts
+  // must send Origin (as the regression suite and documented curl examples
+  // always have). Browsers always send Sec-Fetch-Site (modern) or Origin
+  // (for cross-origin POSTs); a same-origin browser POST carries an Origin.
   const origin = req.headers.get("origin")
-  if (!origin) return true
+  if (!origin) return false
   // The browser's Origin must match ONE of the hosts this deployment is
-  // legitimately served under. Behind one or two reverse proxies (hosted
-  // preview, local Caddy) the public host can appear in x-forwarded-host
-  // (possibly comma-chained), plain host, or only in PUBLIC_ORIGIN when
-  // the proxy rewrites Host entirely. Compare against ALL candidates so
-  // a valid same-site login never 403s, while foreign origins still do.
-  // NOTE: browsers cannot forge x-forwarded-host (forbidden header) — it
-  // is only added by the trusted proxy in front of this server. Spoofing
-  // it requires a non-browser client, which CSRF protection does not
-  // cover anyway (no ambient credential attachment).
+  // legitimately served under. Direct LAN: that's the request's own Host.
+  // Behind a proxy the public host can appear in x-forwarded-host — a
+  // header ONLY a trusted proxy may set, so it is honored exclusively when
+  // TRUST_PROXY=1 (R2: previously accepted unconditionally).
   let originHost: string
   try {
     originHost = new URL(origin).host
@@ -109,9 +103,12 @@ export function sameOrigin(req: NextRequest): boolean {
   // Normalize default ports (https://x ≡ x:443, http://x ≡ x:80) so a proxy
   // that appends an explicit port never breaks a matching Origin.
   const norm = (h: string) => h.replace(/:80$/, "").replace(/:443$/, "")
+  const trustProxy = process.env.TRUST_PROXY === "1"
   const candidates = new Set<string>()
-  const fwd = req.headers.get("x-forwarded-host")
-  if (fwd) fwd.split(",").forEach((h) => h.trim() && candidates.add(norm(h.trim())))
+  if (trustProxy) {
+    const fwd = req.headers.get("x-forwarded-host")
+    if (fwd) fwd.split(",").forEach((h) => h.trim() && candidates.add(norm(h.trim())))
+  }
   const host = req.headers.get("host")
   if (host) candidates.add(norm(host))
   const publicOrigin = process.env.PUBLIC_ORIGIN
@@ -126,8 +123,10 @@ export function sameOrigin(req: NextRequest): boolean {
 }
 
 export function isSecureRequest(req: NextRequest): boolean {
-  // Caddy in this sandbox terminates TLS; treat x-forwarded-proto as authoritative
-  const proto = req.headers.get("x-forwarded-proto")
+  // R2: x-forwarded-proto is honored ONLY behind a trusted proxy
+  // (TRUST_PROXY=1); on a direct LAN connection the request's own protocol
+  // is authoritative.
+  const proto = process.env.TRUST_PROXY === "1" ? req.headers.get("x-forwarded-proto") : null
   return proto ? proto === "https" : req.nextUrl.protocol === "https:"
 }
 

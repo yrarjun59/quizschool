@@ -17,10 +17,20 @@ import { audit } from "@/lib/server/auth"
 // binding is the browser session, not IP.
 // -----------------------------------------------------------------------
 
-const CODE_SECRET =
-  process.env.ACCESS_CODE_SECRET ||
-  process.env.AUTH_SECRET ||
-  "quizschool-dev-secret-change-me"
+// R2 (prev-migration P0-1, re-verified still present in this lineage): the
+// hard-coded dev fallback let anyone with the source forge or redeem codes.
+// FAIL CLOSED: the secret must be provisioned via .env (ACCESS_CODE_SECRET
+// or AUTH_SECRET). Checked at call time (not module load) so a build never
+// trips on it, but any code-minting/redeeming request fails without it.
+function codeSecret(): string {
+  const s = process.env.ACCESS_CODE_SECRET || process.env.AUTH_SECRET
+  if (!s) {
+    throw new Error(
+      "QuizSchool is not provisioned: set ACCESS_CODE_SECRET (or AUTH_SECRET) in .env before running. See docs/system-audit/R2_SECURITY_HARDENING.md."
+    )
+  }
+  return s
+}
 
 // Batch 07: 8-char uppercase alphanumeric (A-Z, 0-9). Legacy 4-10 digit
 // numeric codes still redeem (normalized first) so events created before
@@ -39,7 +49,7 @@ export function normalizeCode(input: string): string {
 }
 
 function hmac(code: string): string {
-  return createHmac("sha256", CODE_SECRET).update(code).digest("hex")
+  return createHmac("sha256", codeSecret()).update(code).digest("hex")
 }
 
 /**

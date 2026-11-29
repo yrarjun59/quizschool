@@ -2,10 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  /* config options here */
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  /* R2: typescript.ignoreBuildErrors removed (previous-migration P0-2 — it
+     was still present in this lineage). Type errors now fail the build. */
   reactStrictMode: false,
 };
 

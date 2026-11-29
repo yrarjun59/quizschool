@@ -50,3 +50,6 @@ db/custom.db-wal
 # remediation: runtime artifacts stay out of checkpoints
 db/custom.db
 storage/
+
+# security-hook session state (machine-local churn)
+.mimosa/

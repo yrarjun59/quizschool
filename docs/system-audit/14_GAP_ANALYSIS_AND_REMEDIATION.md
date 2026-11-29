@@ -1,5 +1,15 @@
 # 14 — Gap Analysis & Remediation Register
 
+> **REMEDIATION STATUS (owner-approved R0–R2, 2026-11-29):** F-01, F-02,
+> F-03, F-04, F-05(a+b), F-06, F-09, F-10, F-12(→409), F-13 and the
+> R0-discovered CLOSED-turn isolation check are **REPAIRED + regression-
+> covered** — see `R1_INTEGRITY_REMEDIATION.md` and
+> `R2_SECURITY_HARDENING.md` for before/after evidence and git checkpoints.
+> F-07 has a delivered proposal (implementation deferred to R3); F-08 is
+> partially hardened (TRUST_PROXY + no-Origin reject); F-14/F-15 partially
+> addressed (seed env-overrides, .env.example; dep trim outstanding). The
+> register below is preserved as the original audit record.
+
 Full register, evidence-first. Severity: P0 = blocks an official event /
 integrity; P1 = needed for a trusted local release; P2 = hardening /
 hygiene; P3 = cosmetic or documentation. "Effort" is a rough agent-scale

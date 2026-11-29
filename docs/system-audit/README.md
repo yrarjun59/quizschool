@@ -27,6 +27,17 @@ lint clean, production build proven on this machine).
 | 17 | OPEN_DECISIONS_AND_MISSING_REFERENCES.md | Organizer questions + missing-docs register |
 | — | EXECUTION_LOG.md | Audit method log + reference inventory |
 
+**Remediation phase (owner-approved, same day):**
+
+| # | Document | Contents |
+|---|---|---|
+| R0 | R0_VERIFICATION_REPORT.md | Empirical reproduction of F-01/F-03 (+F-02 baseline, G-12, CLOSED-turn finding) on an isolated stack |
+| R1 | R1_INTEGRITY_REMEDIATION.md | F-01..F-05 + additional fixes: cause, change, before/after evidence |
+| R2 | R2_SECURITY_HARDENING.md | Fail-closed secret, ts enforcement, migrations baseline, CSRF/TRUST_PROXY, backup/restore proof, performance investigation + historical polling-vs-SSE benchmarks |
+| — | UPDATED_REQUIREMENTS_TRACEABILITY.md | Post-fix FR statuses + owner requirement clarifications |
+| — | REGRESSION_TEST_REPORT.md | 80/80 suite, gates, per-defect before/after summary |
+| — | REMAINING_GAPS.md | What is left for R3+ (functionality, evidence, hygiene) |
+
 Cross-references: findings are numbered F-x (14 is the canonical register);
 gaps G-x; requirements FR-x (06). Headline items: **F-01** (correction
 double-count, P0), **F-02** (revoked devices keep answering, P0), **F-03**

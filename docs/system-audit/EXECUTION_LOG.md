@@ -50,4 +50,29 @@ changes, no DB reset, no transport migration, no new features (brief §18).
   BLOCKED at audit time by the single-admin seat (owner session live); run on
   owner request. Browser UX pass also queued for the same reason.
 - Audit delivered 2026-11-29; stopped before remediation per brief §20.
+- 2026-11-29 (remediation phase — owner authorized R0/R1/R2):
+  * Git checkpoints: `52c7343` (pre) → `af730a1` (R0) → `abf608d` (R1) →
+    post-R2 commit.
+  * R0: isolated stack (127.0.0.1:3100 + /tmp/qs-r0/audit.db + temp media +
+    seeded accounts); F-01 + F-03 reproduced with exact arithmetic; F-02
+    baseline captured; NEW finding (CLOSED-turn isolation). Report +
+    reviewed script in R0_VERIFICATION_REPORT.md / /tmp/qs-r0/.
+  * R1: F-01 (ledger whitelist), F-02 (requireActiveDesk + session
+    revocations), F-03 (ordinal-based award), F-04 (history-preserving
+    delete), F-05 (used-key freeze + authoring audit), P2002 map,
+    receipt reservation, replay no-bump, category consistency,
+    CLOSED-turn check. New `tests/integration/integrity-remediation.test.ts`
+    (10 tests / 22 checks). Full suite 80/0 on the isolated standalone.
+  * R2: fail-closed code secret + provisioned secrets in machine-local
+    `.env` + `.env.example`; seed env-overrides + warning; ignoreBuildErrors
+    removed (tsc clean; build typechecks); migrations `0_init` baseline +
+    resolve proven on synthetic DB (bundled DB untouched — operator step
+    documented); `db:push` de-fanged + `db:reset` removed; sameOrigin
+    no-Origin rejection + TRUST_PROXY gates; hot-backup/restore verified;
+    hardened build cut over onto :3000 (owner session survived).
+  * Deliverables: R0/R1/R2 reports, UPDATED_REQUIREMENTS_TRACEABILITY,
+    REGRESSION_TEST_REPORT, REMAINING_GAPS; 06/09/14 banners; README index.
+  * Stopped after R2 per authorization. Capacity claims and production
+    readiness NOT claimed; R3 (selection UI, reveal content, tie-break,
+    load campaign) documented in REMAINING_GAPS.md.
 

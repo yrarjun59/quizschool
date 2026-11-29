@@ -1,5 +1,12 @@
 # 09 — Security & Privacy Audit
 
+> **REMEDIATION STATUS (R0–R2, 2026-11-29):** F-01, F-02, F-03, F-06, F-09
+> and the three carried-over P0s (secret fallback → fail-closed;
+> ignoreBuildErrors → removed; migrations → baseline created + proven) are
+> **REPAIRED** — before/after evidence in `R1_INTEGRITY_REMEDIATION.md` and
+> `R2_SECURITY_HARDENING.md`. The findings below are preserved as the audit
+> record.
+
 Every finding carries file:line evidence. Severity: P0 blocks an official
 event / breaks integrity; P1 needed for a trusted local release; P2 hardening.
 
