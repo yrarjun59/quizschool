@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "file:/home/runner/work/quizschool/quizschool/db/ci.db?socket_timeout=30&connection_limit=1"
+      ACCESS_CODE_SECRET: ci-access-code-secret-not-real-0123456789abcdef
+      AUTH_SECRET: ci-auth-secret-not-real-0123456789abcdef
+      MEDIA_STORAGE_DIR: /home/runner/work/quizschool/quizschool/storage/media
+      PUBLIC_ORIGIN: http://127.0.0.1:3100
+      TRUST_PROXY: "false"
+      PORT: "3100"
+      HOSTNAME: "127.0.0.1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Create database schema
+        run: bunx prisma db push --skip-generate
+
+      - name: Seed database
+        run: bun scripts/seed.ts
+
+      - name: Build production standalone
+        run: bun run build
+
+      - name: Start server and wait for readiness
+        run: |
+          mkdir -p "$MEDIA_STORAGE_DIR"
+          NODE_ENV=production bun .next/standalone/server.js > server-ci.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:3100/; then
+              echo "server ready"; break
+            fi
+            sleep 1
+            if [ "$i" = 60 ]; then echo "server did not become ready"; cat server-ci.log; exit 1; fi
+          done
+
+      - name: Run test suite
+        run: QS_TEST_BASE=http://127.0.0.1:3100 bun test tests/
+
+      - name: Print server log on failure
+        if: failure()
+        run: cat server-ci.log || true
