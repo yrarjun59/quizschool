@@ -45,7 +45,7 @@ export default function DesignPreview() {
         </nav>
       </AppHeader>
 
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1280px] flex-1 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-leaf">
@@ -67,24 +67,24 @@ export default function DesignPreview() {
           </div>
         </div>
 
-        <Tabs value={screen} onValueChange={(v) => setScreen(v as typeof screen)} className="mt-6">
-          <TabsList className="rounded-[12px] bg-muted-sand">
+        <Tabs value={screen} onValueChange={(v) => setScreen(v as typeof screen)} className="mt-6 min-w-0">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-[12px] bg-muted-sand p-1 sm:inline-flex sm:w-fit sm:flex-nowrap sm:gap-0 sm:p-[3px] [&>button]:min-w-0 [&>button]:justify-center [&>button]:px-2 [&>button]:text-[11px] sm:[&>button]:text-sm">
             <TabsTrigger value="cockpit-normal" className="rounded-[10px]"><Timer aria-hidden /> Normal cockpit</TabsTrigger>
             <TabsTrigger value="cockpit-quick" className="rounded-[10px]"><Flame aria-hidden /> Quick cockpit</TabsTrigger>
             <TabsTrigger value="participant" className="rounded-[10px]"><Building2 aria-hidden /> Participant</TabsTrigger>
             <TabsTrigger value="audience" className="rounded-[10px]"><MonitorPlay aria-hidden /> Audience</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="cockpit-normal" className="mt-4">
+          <TabsContent value="cockpit-normal" className="mt-4 min-w-0 w-full">
             <NormalCockpit lang={lang} />
           </TabsContent>
-          <TabsContent value="cockpit-quick" className="mt-4">
+          <TabsContent value="cockpit-quick" className="mt-4 min-w-0 w-full">
             <QuickCockpit lang={lang} />
           </TabsContent>
-          <TabsContent value="participant" className="mt-4">
+          <TabsContent value="participant" className="mt-4 min-w-0 w-full">
             <ParticipantScreens lang={lang} />
           </TabsContent>
-          <TabsContent value="audience" className="mt-4">
+          <TabsContent value="audience" className="mt-4 min-w-0 w-full">
             <AudienceBoard lang={lang} />
           </TabsContent>
         </Tabs>
@@ -105,7 +105,7 @@ function NormalCockpit({ lang }: { lang: "en" | "ne" }) {
   const [revealed, setRevealed] = useState(false)
 
   return (
-    <div className="rounded-[18px] border border-border bg-card p-4 qs-card-shadow sm:p-5">
+    <div className="w-full min-w-0 rounded-[18px] border border-border bg-card p-4 qs-card-shadow sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-ink">
           {lang === "ne" ? "सामान्य क्विज — सञ्चालक ककपिट" : "Normal Quiz — host cockpit"}
@@ -117,9 +117,9 @@ function NormalCockpit({ lang }: { lang: "en" | "ne" }) {
       </div>
 
       {/* three-panel cockpit: no scroll for critical actions */}
-      <div className="grid gap-4 lg:grid-cols-[240px_1fr_280px]">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[240px_1fr_280px]">
         {/* LEFT: schools / turn / section */}
-        <aside className="rounded-[14px] border border-border bg-ivory p-3">
+        <aside className="min-w-0 rounded-[14px] border border-border bg-ivory p-3">
           <p className="text-[11px] font-bold uppercase tracking-wide text-secondary-slate">
             {lang === "ne" ? "विद्यालय / पालो" : "Schools / turn"}
           </p>
@@ -162,7 +162,7 @@ function NormalCockpit({ lang }: { lang: "en" | "ne" }) {
         </aside>
 
         {/* CENTER: question + clock */}
-        <section className="flex flex-col rounded-[14px] border border-border bg-ivory p-5">
+        <section className="min-w-0 flex flex-col rounded-[14px] border border-border bg-ivory p-5">
           <div className="flex items-center justify-between gap-3">
             <Badge variant="outline" className="rounded-full border-gold/40 bg-gold/10 text-[#8a6a1f]">Geography · 10 pts</Badge>
             <div className="qs-clock flex items-baseline gap-1 rounded-[12px] border border-leaf/30 bg-soft-green px-4 py-1.5 text-3xl font-bold text-leaf">
@@ -196,7 +196,7 @@ function NormalCockpit({ lang }: { lang: "en" | "ne" }) {
         </section>
 
         {/* RIGHT: private expected answer + actions */}
-        <aside className="flex flex-col rounded-[14px] border border-leaf/30 bg-ivory p-4">
+        <aside className="min-w-0 flex flex-col rounded-[14px] border border-leaf/30 bg-ivory p-4">
           <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-leaf">
             <Eye size={12} aria-hidden /> {lang === "ne" ? "निजी अपेक्षित उत्तर" : "Private expected answer"}
           </p>
@@ -269,7 +269,7 @@ function NormalCockpit({ lang }: { lang: "en" | "ne" }) {
 
 function QuickCockpit({ lang }: { lang: "en" | "ne" }) {
   return (
-    <div className="rounded-[18px] border border-border bg-card p-4 qs-card-shadow sm:p-5">
+    <div className="w-full min-w-0 rounded-[18px] border border-border bg-card p-4 qs-card-shadow sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-ink">
           {lang === "ne" ? "छिटो प्रश्न — सञ्चालक ककपिट" : "Quick Fire — host cockpit"}
@@ -280,9 +280,9 @@ function QuickCockpit({ lang }: { lang: "en" | "ne" }) {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1fr_300px]">
         {/* aggregate progress — no private answer broadcast */}
-        <section className="rounded-[14px] border border-border bg-ivory p-5">
+        <section className="min-w-0 rounded-[14px] border border-border bg-ivory p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-bold text-ink">
               {lang === "ne" ? "समग्र प्रगति" : "Aggregate progress"}
@@ -324,7 +324,7 @@ function QuickCockpit({ lang }: { lang: "en" | "ne" }) {
         </section>
 
         {/* set config panel */}
-        <aside className="rounded-[14px] border border-border bg-ivory p-4">
+        <aside className="min-w-0 rounded-[14px] border border-border bg-ivory p-4">
           <p className="text-[11px] font-bold uppercase tracking-wide text-secondary-slate">
             {lang === "ne" ? "सेट कन्फिगरेसन" : "Set configuration"}
           </p>
@@ -362,14 +362,14 @@ function QuickCockpit({ lang }: { lang: "en" | "ne" }) {
 function ParticipantScreens({ lang }: { lang: "en" | "ne" }) {
   return (
     <div className="space-y-5">
-      <div className="rounded-[18px] border border-border bg-card p-5 qs-card-shadow">
+      <div className="min-w-0 rounded-[18px] border border-border bg-card p-5 qs-card-shadow">
         <h3 className="text-sm font-bold text-ink">{lang === "ne" ? "सहभागी स्क्रिनहरू" : "Participant screens"}</h3>
         <p className="mt-1 text-xs text-secondary-slate">
           {lang === "ne"
             ? "विद्यालय पहिचान, जोडा अवस्था, तयारी — भविष्यको प्रश्न वा कुञ्जी कहिल्यै देखिँदैन।"
             : "School identity, pairing status, ready — future questions or keys never appear."}
         </p>
-        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-3">
           {/* selection screen */}
           <div className="rounded-[14px] border border-border bg-ivory p-4">
             <p className="text-[11px] font-bold uppercase tracking-wide text-leaf">
@@ -470,7 +470,7 @@ function ParticipantScreens({ lang }: { lang: "en" | "ne" }) {
 
 function AudienceBoard({ lang }: { lang: "en" | "ne" }) {
   return (
-    <div className="overflow-hidden rounded-[18px] border border-border bg-ink p-5 text-ivory qs-card-shadow">
+    <div className="w-full min-w-0 overflow-hidden rounded-[18px] border border-border bg-ink p-5 text-ivory qs-card-shadow">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-ivory">{lang === "ne" ? "सार्वजनिक प्रदर्शन — १६:९" : "Public display — 16:9"}</h3>
         <span className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 text-[11px] font-bold text-gold">

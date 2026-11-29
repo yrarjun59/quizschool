@@ -261,7 +261,7 @@ function AccessCodesShell({
   return (
     <div className="flex min-h-screen flex-col bg-ink text-ivory">
       <header className="sticky top-0 z-20 border-b border-ivory/10 bg-ink/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-[60px] w-full max-w-[1800px] items-center gap-4 px-6">
+        <div className="mx-auto flex h-auto min-h-[60px] w-full max-w-[1800px] flex-wrap items-center gap-3 px-4 py-2 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-0">
           <Brand light />
           <span className="hidden rounded-full border border-ivory/20 bg-ivory/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-ivory/80 sm:inline">
             {lang === "ne" ? "कोड प्रोजेक्टर" : "Codes projector"}

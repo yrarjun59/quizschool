@@ -178,7 +178,7 @@ export function AppHeader({
   return (
     <header className="sticky top-0 z-20 border-b border-leaf/20 bg-ivory/95 shadow-[0_5px_18px_rgba(20,36,51,0.05)] backdrop-blur-sm">
       <div aria-hidden className="h-[3px] bg-[linear-gradient(90deg,#c8102e_0%,#f4b544_48%,#32734a_100%)]" />
-      <div className="mx-auto flex h-[62px] w-full max-w-[1280px] items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-auto min-h-[62px] w-full max-w-[1280px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-0 [&>nav]:max-w-full [&>nav]:min-w-0 [&>nav]:flex-wrap [&>nav]:justify-end">
         {children}
       </div>
     </header>
@@ -226,7 +226,7 @@ export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
   return (
     <footer className="mt-auto w-full bg-ink pb-[env(safe-area-inset-bottom)] text-ivory" role="contentinfo">
       <div aria-hidden className="h-[3px] bg-[linear-gradient(90deg,#c8102e_0%,#f4b544_48%,#32734a_100%)]" />
-      <div className={`mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 sm:px-6 ${unobtrusive ? "py-2" : "py-4"}`}>
+      <div className={`mx-auto grid w-full max-w-[1280px] grid-cols-1 items-center gap-3 px-4 sm:flex sm:flex-wrap sm:justify-between sm:gap-x-6 sm:gap-y-3 sm:px-6 ${unobtrusive ? "py-2" : "py-4"}`}>
         <div className="flex min-w-0 items-center gap-3">
           <Brand compact size={unobtrusive ? 23 : 28} light />
           <span aria-hidden className="h-7 w-px bg-ivory/15" />
@@ -240,13 +240,13 @@ export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
           </span>
         </div>
         {!unobtrusive && (
-          <nav aria-label={lang === "ne" ? "फुटर नेभिगेसन" : "Footer navigation"} className="flex items-center gap-4 text-[11px] font-semibold text-ivory/70">
+          <nav aria-label={lang === "ne" ? "फुटर नेभिगेसन" : "Footer navigation"} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-ivory/70 sm:text-[11px]">
             <a className="qs-transition hover:text-gold focus-visible:text-gold" href="/">{lang === "ne" ? "गृहपृष्ठ" : "Home"}</a>
             <a className="qs-transition hover:text-gold focus-visible:text-gold" href="/join">{lang === "ne" ? "सामेल हुनुहोस्" : "Join"}</a>
             <a className="qs-transition hover:text-gold focus-visible:text-gold" href="/demo/classic">{lang === "ne" ? "डेमो" : "Demo"}</a>
           </nav>
         )}
-        <p className="flex items-center gap-2 border-t border-ivory/10 pt-2 text-[10.5px] font-semibold text-ivory/60 sm:border-t-0 sm:pt-0">
+        <p className="flex min-w-0 items-center gap-2 border-t border-ivory/10 pt-2 text-[10.5px] font-semibold leading-5 text-ivory/60 sm:border-t-0 sm:pt-0">
           {footerLogo ? (
             // admin-configured URL only ever points at in-app media or an
             // explicit https source (validateLogoUrl on the write path)

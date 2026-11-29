@@ -123,7 +123,7 @@ export default function PublicDisplay() {
     <div className="flex min-h-screen flex-col bg-ink text-ivory">
       {/* slim dark header — public, only the fullscreen toggle is clickable */}
       <header className="sticky top-0 z-20 border-b border-ivory/10 bg-ink/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-[60px] w-full max-w-[1600px] items-center gap-4 px-6">
+        <div className="mx-auto flex h-auto min-h-[60px] w-full max-w-[1600px] flex-wrap items-center gap-3 px-4 py-2 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-0">
           <Brand light />
           <span className="hidden rounded-full border border-ivory/20 bg-ivory/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-ivory/80 sm:inline">
             {lang === "ne" ? "सार्वजनिक प्रदर्शन" : "Public display"}
@@ -141,7 +141,7 @@ export default function PublicDisplay() {
         </div>
       </header>
 
-      <main className={`relative mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-6 ${comp?.lifecycle === "released" ? "py-5" : "py-8"}`}>
+      <main className={`relative mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-4 sm:px-6 ${comp?.lifecycle === "released" ? "py-5" : "py-6 sm:py-8"}`}>
         {!eventId || !snap || !comp ? (
           <DarkLoading lang={lang} />
         ) : (
@@ -150,8 +150,8 @@ export default function PublicDisplay() {
                 celebration so the full podium fits smaller projectors */}
             <div className={`relative border-b border-ivory/15 text-center ${comp.lifecycle === "released" ? "pb-3" : "pb-6"}`}>
               <p className="text-sm font-bold uppercase tracking-[0.25em] text-gold">{comp.code}</p>
-              <h1 className={`font-editorial mt-2 font-semibold leading-tight qs-wrap-anywhere ${
-                comp.lifecycle === "released" ? "text-2xl lg:text-3xl" : "mt-3 text-4xl lg:text-6xl"
+          <h1 className={`font-editorial mt-2 font-semibold leading-tight qs-wrap-anywhere ${
+                comp.lifecycle === "released" ? "text-2xl lg:text-3xl" : "mt-3 text-3xl sm:text-4xl lg:text-6xl"
               }`}>
                 {lang === "ne" && comp.nameNp ? comp.nameNp : comp.name}
               </h1>

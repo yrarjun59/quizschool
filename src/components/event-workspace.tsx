@@ -277,7 +277,7 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="mt-6">
-        <TabsList className="rounded-[12px] bg-muted-sand">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-[12px] bg-muted-sand p-1 sm:inline-flex sm:w-fit sm:flex-nowrap sm:gap-0 sm:p-[3px] [&>button]:min-w-0 [&>button]:justify-center [&>button]:px-2 [&>button]:text-[11px] sm:[&>button]:text-sm">
           {/* 2026-12-02 tab signals: completed tabs carry a green tick and a
               slight fade; the Launch tab flips into a LIVE pill (pulse) once
               the event is running; the Game Console pulses while a round plays. */}

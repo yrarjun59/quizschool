@@ -234,7 +234,7 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
           e.dataTransfer.effectAllowed = "move"
         }}
         onDragEnd={() => { setDragQid(null); setDragOver(null) }}
-        className={`rounded-[12px] border bg-card p-3 qs-transition ${
+        className={`min-w-0 rounded-[12px] border bg-card p-3 qs-transition ${
           dragQid === q.id ? "opacity-40 border-dashed border-leaf" : "border-border hover:border-leaf/40"
         } ${published ? "" : "border-dashed border-gold/40 bg-muted-sand/20 opacity-70"}`}
       >
@@ -539,9 +539,9 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
   }
 
   return (
-    <div className="space-y-4">
-      <Tabs value={bankTab} onValueChange={(v) => setBankTab(v as BankTab)} className="gap-4">
-        <div className="rounded-[18px] border border-border bg-card p-5 qs-card-shadow">
+    <div className="min-w-0 space-y-4">
+      <Tabs value={bankTab} onValueChange={(v) => setBankTab(v as BankTab)} className="min-w-0 gap-4">
+        <div className="min-w-0 rounded-[18px] border border-border bg-card p-3 qs-card-shadow sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
               <FileQuestion size={15} className="text-leaf" aria-hidden /> {t(lang, "questionBank")}
@@ -561,7 +561,7 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
           </div>
 
           {/* ================= Questions tab ================= */}
-          <TabsContent value="questions" className="mt-4">
+          <TabsContent value="questions" className="mt-4 min-w-0 w-full">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* segmented module tabs — the two banks have different styles */}
               <div
@@ -597,7 +597,7 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
               <div className="mt-3 rounded-[14px] border border-leaf/30 bg-soft-green/25 p-3.5">
                 <div className="flex flex-wrap items-start gap-4">
                   {/* play mode: rounds-wise | all-in-one */}
-                  <div className="min-w-[260px] flex-1">
+              <div className="min-w-0 w-full flex-1 sm:min-w-[260px]">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-secondary-slate">
                       {lang === "ne" ? "सामान्य क्विज कसरी खेलिन्छ:" : "How the Normal quiz plays:"}
                     </p>
@@ -650,7 +650,7 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                       play has rounds to look at; in all-in-one the selector
                       is hidden and the tab just lists every question flat */}
                   {normalPlayMode === "rounds" && (
-                    <div className="min-w-[260px] flex-1">
+                    <div className="min-w-0 w-full flex-1 sm:min-w-[260px]">
                       <p className="text-[10px] font-bold uppercase tracking-wide text-secondary-slate">
                         {lang === "ne" ? "यो ट्याबको दृश्य:" : "This tab's view:"}
                       </p>
@@ -783,8 +783,8 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                     {lang === "ne" ? "फिल्टरसँग कुनै प्रश्न मिलेन।" : "No questions match the filters."}
                   </p>
                 ) : (
-                  <ScrollArea className="max-h-[560px] qs-scroll">
-                    <ul className="space-y-2.5 pr-3">
+                  <ScrollArea className="max-h-[560px] w-full min-w-0 overflow-x-hidden qs-scroll">
+                    <ul className="w-full min-w-0 space-y-2.5 pr-3">
                       {questions.filter(matches).map((q) => (
                         <li key={q.id} className="relative">
                           {/* the round badge rides above the card — Rounds-wise
@@ -840,8 +840,8 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                 <div className="grid items-start gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
                   {/* the rail — pool first, then the rounds; every item always
                       visible and a drop target; scrolls when rounds grow */}
-                  <ScrollArea className="max-h-[440px] qs-scroll">
-                    <div className="space-y-1.5 pr-2">
+                  <ScrollArea className="max-h-[440px] w-full min-w-0 qs-scroll">
+                    <div className="min-w-0 space-y-1.5 pr-2">
                       {/* the pool sits ABOVE all rounds — dashed border keeps
                           it visually distinct, same drop behaviour */}
                       <button
@@ -959,8 +959,8 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                           : (lang === "ne" ? "पूल खाली छ।" : "The pool is empty.")}
                       </p>
                     ) : (
-                      <ScrollArea className="mt-3 max-h-[560px] qs-scroll">
-                        <ul className="space-y-2 pr-3">
+                  <ScrollArea className="mt-3 max-h-[560px] w-full min-w-0 overflow-x-hidden qs-scroll">
+                        <ul className="w-full min-w-0 space-y-2 pr-3">
                           {paneQuestions.map((q) => renderRow(q, { draggable: true }))}
                         </ul>
                       </ScrollArea>
@@ -974,8 +974,8 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                 {questions.length === 0 ? (
                   <StateEmpty />
                 ) : (
-                  <ScrollArea className="max-h-[520px] qs-scroll">
-                    <ul className="space-y-2.5">
+                  <ScrollArea className="max-h-[520px] w-full min-w-0 overflow-x-hidden qs-scroll">
+                    <ul className="w-full min-w-0 space-y-2.5">
                       {questions.filter(matches).map((q) => renderRow(q))}
                     </ul>
                   </ScrollArea>
