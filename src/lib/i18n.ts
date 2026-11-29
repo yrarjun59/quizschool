@@ -64,7 +64,7 @@ const dict = {
     // statuses
     loading: "Loading …",
     empty: "Nothing here yet.",
-    error: "Something went wrong.",
+    error: "Something went wrong on this device. Check that you are on the same Wi-Fi as the quiz screen, then try again.",
     permission: "You do not have permission for this action.",
     saved: "Saved",
     notDecided: "Not decided",
@@ -124,7 +124,7 @@ const dict = {
     questionBank: "प्रश्न बैंक",
     loading: "लोड हुँदै …",
     empty: "यहाँ अझै केही छैन।",
-    error: "केही गडबड भयो।",
+    error: "यो यन्त्रमा केही गडबड भयो। क्विज स्क्रिनसँग उही Wi-Fi मा हुनुहुन्छ भनी जाँच्नुहोस्, अनि फेरि प्रयास गर्नुहोस्।",
     permission: "यो कार्यको अनुमति तपाईंसँग छैन।",
     saved: "सुरक्षित भयो",
     notDecided: "निर्णय भएको छैन",

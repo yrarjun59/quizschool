@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AppHeader, AppFooter, Brand, ConnectionPill, LanguageToggle } from "@/components/shell"
 import { StateError, StateLoading } from "@/components/states"
-import { apiGet, apiPost, ApiCallError } from "@/lib/client/api"
+import { apiGet, apiPost, ApiCallError, newRequestId } from "@/lib/client/api"
 import { useHeartbeat, useLang, useMe, usePolling } from "@/lib/client/hooks"
 import { useRoleRedirect } from "@/lib/client/use-role-redirect"
 import { t } from "@/lib/i18n"
@@ -19,7 +19,7 @@ import { RankMedal } from "@/components/rank-medal"
 import {
   CheckCircle2, Hourglass, MonitorUp, Volume2, HandMetal, Megaphone, Eye,
   XCircle, HelpCircle, SkipForward, TimerOff, Trophy, TriangleAlert, ShieldAlert,
-  LogOut, Loader2, Mic, HeartHandshake,
+  LogOut, Loader2, Mic, HeartHandshake, HandHelping, Crown,
 } from "lucide-react"
 
 interface StatsPayload {
@@ -167,7 +167,7 @@ export default function ParticipantLobby() {
           credentials: "same-origin",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            requestId: crypto.randomUUID(),
+            requestId: newRequestId(),
             payload: { command: "participant.focusEvent", focusType: type },
           }),
         }).catch(() => {})
@@ -505,6 +505,8 @@ interface NormalState {
     id: string; state: string; turnIndex: number
     ownerSchoolId: string | null; activeSchoolId: string | null
     tileNumber: number | null; passOrdinal: number; answerDeadline: string | null
+    pausedAt: string | null; pausedRemainingMs: number | null
+    helpRequest: null | { requestedAt: string; schoolId?: string; schoolName?: string }
     answerTriggeredAt: string | null
     attempts: { ordinal: number; schoolId: string; outcome: string }[]
   }
@@ -558,6 +560,15 @@ function LiveNormalScreens(props: {
       await apiPost(`/api/competitions/${eventId}/normal`, {
         command: "normal.triggerAnswer",
       })
+    } catch (e) {
+      setErr(e instanceof ApiCallError ? e.message : t(lang, "error"))
+    } finally { setBusy(false) }
+  }
+
+  async function requestHostHelp() {
+    setBusy(true); setErr(null)
+    try {
+      await apiPost(`/api/competitions/${eventId}/normal`, { command: "normal.requestHelp" })
     } catch (e) {
       setErr(e instanceof ApiCallError ? e.message : t(lang, "error"))
     } finally { setBusy(false) }
@@ -812,7 +823,31 @@ function LiveNormalScreens(props: {
           )}
 
           {/* local countdown from the server deadline */}
-          <DeadlineClock deadline={turn!.answerDeadline} serverNow={engine.serverNow} lang={lang} />
+          <DeadlineClock deadline={turn!.answerDeadline} serverNow={engine.serverNow} pausedRemainingMs={turn!.pausedRemainingMs} lang={lang} />
+
+          {turn!.helpRequest ? (
+            <div role="status" className="mx-auto mt-4 flex max-w-lg items-center justify-center gap-2 rounded-[12px] border border-gold/50 bg-gold/10 px-4 py-3 text-center text-sm font-bold text-[#8a6a1f]">
+              <HandHelping size={18} aria-hidden />
+              {lang === "ne" ? "सञ्चालकलाई सहयोग अनुरोध पठाइयो — समय रोकिएको छ।" : "Help requested — your timer is paused until the host resumes it."}
+            </div>
+          ) : turn!.pausedAt ? (
+            <p role="status" className="mt-4 text-center text-sm font-semibold text-[#8a6a1f]">
+              {lang === "ne" ? "सञ्चालकले समय रोक्नुभएको छ।" : "The host paused your timer."}
+            </p>
+          ) : (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={requestHostHelp}
+                className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-gold/50 bg-gold/10 px-4 py-2 text-sm font-bold text-[#8a6a1f] qs-transition hover:bg-gold/20 focus-visible:outline-2 disabled:opacity-50"
+              >
+                <HandHelping size={17} aria-hidden />
+                {lang === "ne" ? "सञ्चालकलाई सहयोग माग्नुहोस्" : "Ask the host for help"}
+              </button>
+            </div>
+          )}
+          {err && <p className="mt-3 text-center text-sm font-semibold text-destructive" role="alert">{err}</p>}
 
           <p className="mt-5 text-center text-xs text-secondary-slate">
             {lang === "ne"
@@ -883,7 +918,7 @@ function LiveNormalScreens(props: {
           </div>
 
           {/* local countdown from the server deadline */}
-          <DeadlineClock deadline={turn!.answerDeadline} serverNow={engine.serverNow} lang={lang} />
+          <DeadlineClock deadline={turn!.answerDeadline} serverNow={engine.serverNow} pausedRemainingMs={turn!.pausedRemainingMs} lang={lang} />
 
           <p className="mt-5 text-center text-xs text-secondary-slate">
             {lang === "ne"
@@ -1036,10 +1071,22 @@ function LeaveEventControl({ eventId, lang }: { eventId: string; lang: "en" | "n
 }
 
 /** Big tabular countdown driven by the server deadline; ticks locally. */
-function DeadlineClock({ deadline, serverNow, lang }: { deadline: string | null; serverNow: string; lang: "en" | "ne" }) {
+function DeadlineClock({ deadline, serverNow, pausedRemainingMs = null, lang }: {
+  deadline: string | null
+  serverNow: string
+  pausedRemainingMs?: number | null
+  lang: "en" | "ne"
+}) {
   const [remaining, setRemaining] = useState<number | null>(null)
   useEffect(() => {
-    if (!deadline) return
+    if (pausedRemainingMs !== null) {
+      const initial = setTimeout(() => setRemaining(pausedRemainingMs / 1000), 0)
+      return () => clearTimeout(initial)
+    }
+    if (!deadline) {
+      const clear = setTimeout(() => setRemaining(null), 0)
+      return () => clearTimeout(clear)
+    }
     const end = new Date(deadline).getTime()
     const base = new Date(serverNow).getTime()
     const started = Date.now()
@@ -1047,7 +1094,7 @@ function DeadlineClock({ deadline, serverNow, lang }: { deadline: string | null;
     const first = setTimeout(tick, 0)
     const id = setInterval(tick, 250)
     return () => { clearTimeout(first); clearInterval(id) }
-  }, [deadline, serverNow])
+  }, [deadline, serverNow, pausedRemainingMs])
   if (remaining === null) return null
   return (
     <div className="mt-5 text-center">
@@ -1316,36 +1363,20 @@ function FinalStandingsCard({
             : "Congratulations to the winners — and thank you to every participating school."}
         </p>
         {mine?.rank != null && (
-          <p className="mx-auto mt-3 w-fit rounded-full border border-leaf/40 bg-soft-green px-4 py-1.5 text-sm font-bold text-leaf">
-            {lang === "ne"
-              ? `तपाईंको विद्यालय: दर्जा #${mine.rank}`
-              : `Your school finished #${mine.rank}`}
-          </p>
+          <div className="qs-podium-rise mx-auto mt-5 flex w-fit items-center gap-3 rounded-[16px] border border-leaf/40 bg-soft-green px-5 py-3 text-left text-leaf" role="status" aria-live="polite" data-testid="my-final-rank">
+            <RankMedal rank={mine.rank} size="md" />
+            <span>
+              <span className="block text-xs font-bold uppercase tracking-wide">
+                {lang === "ne" ? "तपाईंको विद्यालयको स्थान" : "Your school’s rank"}
+              </span>
+              <span className="block text-xl font-extrabold">
+                {lang === "ne" ? `दर्जा #${mine.rank}` : `Rank #${mine.rank}`}
+              </span>
+            </span>
+            <span className="qs-clock ml-2 border-l border-leaf/20 pl-4 text-2xl font-bold">{mine.combined}</span>
+          </div>
         )}
       </div>
-
-      <ol className="mt-6 space-y-2.5">
-        {released.rows.map((row, i) => {
-          const own = row.schoolId === mySchoolId
-          return (
-            <li
-              key={row.schoolId}
-              className={`flex items-center gap-3 rounded-[14px] border p-3 ${
-                own ? "border-leaf/50 bg-soft-green/50" : row.rank === 1 ? "border-gold/40 bg-gold/10" : "border-border bg-ivory"
-              }`}
-            >
-              <RankMedal rank={row.rank ?? i + 1} size="md" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold text-ink qs-wrap-anywhere">{row.name}</span>
-                <span className="font-mono text-[11px] text-secondary-slate">{row.code}</span>
-              </span>
-              <span className={`qs-clock text-xl font-bold ${row.combined < 0 ? "text-destructive" : "text-leaf"}`}>
-                {row.combined}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
 
       <p className="mt-5 flex items-center justify-center gap-2 text-center text-xs font-semibold text-secondary-slate">
         <HeartHandshake size={14} className="text-[#8a6a1f]" aria-hidden />

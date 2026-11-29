@@ -100,6 +100,28 @@ test("R1 setup: event, rulebooks, banks, roster, codes, joins, replacement, star
     must(`quick Q${i}`, await call(admin, "POST", `/api/competitions/${eventId}/authoring`, { requestId: nrid(`qq${i}`), payload: { op: "createQuestion", question: { moduleId: quickModuleId, type: "QUICK", prompt: `R1 quick ${i}?`, options: opts, correctIndex: 1, status: "published" } } }))
   }
 
+  // BUG-14: rounds mode no longer falls back to the shared Normal pool.
+  // Put the published Normal bank in one enabled round and disable the
+  // untouched skeleton rounds so this regression suite has an explicit,
+  // valid round configuration.
+  const authoring = (await call(admin, "GET", `/api/competitions/${eventId}/authoring`)).json
+  const normalQuestions = (authoring?.questions ?? []).filter(
+    (q: any) => q.type === "NORMAL" && q.roundId === null && q.status === "published"
+  )
+  const enabledRounds = (authoring?.rounds ?? []).filter((r: any) => r.enabled)
+  const mainRound = enabledRounds[0]
+  expect(!!mainRound).toBe(true)
+  for (const q of normalQuestions) {
+    must(`assign Normal question ${q.id}`, await call(admin, "POST", `/api/competitions/${eventId}/authoring`, {
+      op: "assignQuestionRound", questionId: q.id, roundId: mainRound.id,
+    }))
+  }
+  for (const round of enabledRounds.slice(1)) {
+    must(`disable empty round ${round.id}`, await call(admin, "POST", `/api/competitions/${eventId}/authoring`, {
+      op: "updateRound", roundId: round.id, patch: { enabled: false },
+    }))
+  }
+
   must("roster imported", await call(admin, "POST", `/api/competitions/${eventId}/schools`, { requestId: nrid("roster"), payload: { op: "importSchools", names: ["R1 Alpha", "R1 Beta"] } }))
   must("bound codes generated", await call(admin, "POST", `/api/competitions/${eventId}/schools`, { requestId: nrid("codes1"), payload: { op: "generateSchoolCodes" } }))
   const codes = (await call(admin, "GET", `/api/competitions/${eventId}/codes`)).json?.codes?.filter((c: any) => c.status === "issued") ?? []

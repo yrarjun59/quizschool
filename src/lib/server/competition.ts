@@ -275,7 +275,7 @@ export interface SetupChecklist {
  * a rulebook decided, engine approvals granted and (recommended) rounds set up.
  */
 export async function setupChecklist(competitionId: string): Promise<SetupChecklist> {
-  const [comp, schools, normalCount, quickCount, publishedNormal, publishedQuick, ruleset, rounds, activeCodes] =
+  const [comp, schools, normalCount, quickCount, publishedNormal, publishedQuick, ruleset, rounds, activeCodes, normalModule] =
     await Promise.all([
       db.competition.findUnique({ where: { id: competitionId } }),
       db.school.findMany({
@@ -289,8 +289,14 @@ export async function setupChecklist(competitionId: string): Promise<SetupCheckl
       db.ruleset.findUnique({ where: { competitionId } }),
       db.roundConfig.count({ where: { competitionId, enabled: true } }),
       db.accessCode.count({ where: { competitionId, status: "issued" } }),
+      db.moduleRun.findFirst({ where: { competitionId, type: "NORMAL" }, select: { config: true } }),
     ])
   if (!comp) throw new DomainError("NOT_FOUND", "Competition not found.", 404)
+
+  // all-in-one mode plays the whole Normal bank as one straight set — the
+  // rounds gate reads differently (BUG-11 checklist truthiness)
+  const normalCfg = safeJson(normalModule?.config ?? "{}") as { playMode?: string | null }
+  const allInOne = normalCfg.playMode === "allinone"
 
   const approvals = safeJson(comp.approvals)
   const approvalsOk = !!(
@@ -337,11 +343,14 @@ export async function setupChecklist(competitionId: string): Promise<SetupCheckl
       key: "rounds",
       ok: true, // recommended, not a hard gate — pool questions still work
       count: `${rounds}`,
-      detail:
-        rounds === 0
+      detail: allInOne
+        ? "All-in-one mode — the whole Normal bank plays as one straight set (rounds are not used)"
+        : rounds === 0
           ? "No rounds configured — questions will be drawn from the pool"
           : `${rounds} round${rounds === 1 ? "" : "s"} configured (Round 1–${rounds}, each with its own question list)`,
-      hint: "Configure the rounds (each with its own question list and count) under Question Bank → Rounds; the quiz plays them round by round.",
+      hint: allInOne
+        ? "All-in-one is set on the Normal module (Question Bank). Switch to Rounds mode there if you want round-by-round play."
+        : "Configure the rounds (each with its own question list and count) under Question Bank → Rounds; the quiz plays them round by round.",
     },
     {
       key: "rules",
@@ -364,7 +373,7 @@ export async function setupChecklist(competitionId: string): Promise<SetupCheckl
           ]
             .filter(Boolean)
             .join(", ")})`,
-      hint: "The owner ticks Normal engine, Rapid engine, Rulebook and Schools-registered approvals in the Setup tab. Schools-registered needs the full roster checked in (or a force-accept).",
+      hint: "The host or admin ticks Normal engine, Rapid engine, Rulebook and Schools-registered approvals in the Setup tab. Schools-registered needs the full roster checked in (or a force-accept).",
     },
     {
       key: "codes",

@@ -176,8 +176,9 @@ export function AppHeader({
   connected?: boolean
 }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-ivory/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-[65px] w-full max-w-[1280px] items-center gap-4 px-4 sm:px-6">
+    <header className="sticky top-0 z-20 border-b border-leaf/20 bg-ivory/95 shadow-[0_5px_18px_rgba(20,36,51,0.05)] backdrop-blur-sm">
+      <div aria-hidden className="h-[3px] bg-[linear-gradient(90deg,#c8102e_0%,#f4b544_48%,#32734a_100%)]" />
+      <div className="mx-auto flex h-[62px] w-full max-w-[1280px] items-center gap-4 px-4 sm:px-6">
         {children}
       </div>
     </header>
@@ -211,15 +212,10 @@ function useFooterChrome() {
 }
 
 /**
- * App footer (UX round 2026-11-30, user request): ONE element and one
- * message only — the Barna mark beside “System imagined & built by
- * Barna” — matching the dark projector footers on /display and
- * /access-codes. No link row, no brand block, no copyright line: the
- * app's navigation lives in its headers. The credit line AND the credit
- * logo stay admin-editable through /api/site (fallbacks ship in code).
- * `unobtrusive` (live quiz) renders the same pill, just tighter to save
- * vertical room on participant desks. Sticky-bottom via the caller's flex
- * column + mt-auto; mobile safe-area respected.
+ * Shared brand footer: repeats the header's tricolor seam and globe mark,
+ * adds a small set of useful routes, and keeps the Barna credit editable.
+ * The compact live-quiz version preserves the same visual system while
+ * removing navigation to keep the participant screen short.
  */
 export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
   const { lang } = useLang()
@@ -228,13 +224,29 @@ export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
     || (lang === "ne" ? FOOTER_LINE_FALLBACK.ne : FOOTER_LINE_FALLBACK.en)
 
   return (
-    <footer className="mt-auto w-full border-t border-border/70 bg-paper pb-[env(safe-area-inset-bottom)]" role="contentinfo">
-      <div
-        className={`mx-auto flex w-full max-w-[1280px] items-center justify-center px-4 sm:px-6 ${
-          unobtrusive ? "py-2.5" : "py-4"
-        }`}
-      >
-        <p className="flex items-center gap-2.5 rounded-full border border-gold/40 bg-gold/10 px-4 py-1.5 backdrop-blur-sm">
+    <footer className="mt-auto w-full bg-ink pb-[env(safe-area-inset-bottom)] text-ivory" role="contentinfo">
+      <div aria-hidden className="h-[3px] bg-[linear-gradient(90deg,#c8102e_0%,#f4b544_48%,#32734a_100%)]" />
+      <div className={`mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 sm:px-6 ${unobtrusive ? "py-2" : "py-4"}`}>
+        <div className="flex min-w-0 items-center gap-3">
+          <Brand compact size={unobtrusive ? 23 : 28} light />
+          <span aria-hidden className="h-7 w-px bg-ivory/15" />
+          <span className="min-w-0">
+            <span className={`block font-bold leading-tight ${unobtrusive ? "text-[11px]" : "text-xs"}`}>
+              {lang === "ne" ? "क्विजस्कुल" : "QuizSchool"}
+            </span>
+            <span className="block text-[10px] leading-tight text-ivory/55">
+              {lang === "ne" ? "हरेक विद्यालयको साझा मञ्च" : "One stage for every school"}
+            </span>
+          </span>
+        </div>
+        {!unobtrusive && (
+          <nav aria-label={lang === "ne" ? "फुटर नेभिगेसन" : "Footer navigation"} className="flex items-center gap-4 text-[11px] font-semibold text-ivory/70">
+            <a className="qs-transition hover:text-gold focus-visible:text-gold" href="/">{lang === "ne" ? "गृहपृष्ठ" : "Home"}</a>
+            <a className="qs-transition hover:text-gold focus-visible:text-gold" href="/join">{lang === "ne" ? "सामेल हुनुहोस्" : "Join"}</a>
+            <a className="qs-transition hover:text-gold focus-visible:text-gold" href="/demo/classic">{lang === "ne" ? "डेमो" : "Demo"}</a>
+          </nav>
+        )}
+        <p className="flex items-center gap-2 border-t border-ivory/10 pt-2 text-[10.5px] font-semibold text-ivory/60 sm:border-t-0 sm:pt-0">
           {footerLogo ? (
             // admin-configured URL only ever points at in-app media or an
             // explicit https source (validateLogoUrl on the write path)
@@ -244,21 +256,19 @@ export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
               alt="Footer mark"
               width={26}
               height={14}
-              className="shrink-0 max-w-[110px] rounded-[3px] object-contain"
+              className="shrink-0 max-w-[96px] rounded-[3px] object-contain"
             />
           ) : (
             <Image
               src="/brand/barna-book.png"
               alt="Barna mark"
-              width={26}
+              width={24}
               height={12}
               className="shrink-0 rounded-[3px] object-contain"
               unoptimized
             />
           )}
-          <span className="text-center text-[11px] font-bold tracking-[0.05em] text-[#8a6a1f]">
-            {credit}
-          </span>
+          <span>{credit}</span>
         </p>
       </div>
     </footer>

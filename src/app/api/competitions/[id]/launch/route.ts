@@ -10,7 +10,7 @@ import {
   registrationCounts,
   resolveCompetition,
 } from "@/lib/server/competition"
-import { roundFlow } from "@/lib/server/normal-engine"
+import { roundFlow, normalPlayMode, roundsWithoutQuestions } from "@/lib/server/normal-engine"
 import { readRuleset } from "@/lib/server/ruleset"
 
 // -----------------------------------------------------------------------
@@ -325,6 +325,23 @@ export async function POST(
         if (!mod) throw new DomainError("NO_MODULE", `${moduleType} module missing.`, 404)
         if (mod.state === "active") {
           throw new DomainError("ALREADY_ACTIVE", `${moduleType} module is already running.`, 409)
+        }
+
+        // BUG-14: starting the NORMAL module in rounds mode requires every
+        // enabled round to carry its own published question list — the old
+        // silent pool fallback hid half-prepared events. Zero configured
+        // rounds still plays the plain bank (fresh-event path).
+        if (moduleType === "NORMAL") {
+          if (normalPlayMode(mod) === "rounds") {
+            const emptyRounds = await roundsWithoutQuestions(competitionId, mod)
+            if (emptyRounds.length > 0) {
+              throw new DomainError(
+                "ROUNDS_WITHOUT_QUESTIONS",
+                `Load questions into each round first (Question Bank → Rounds). Empty rounds: ${emptyRounds.join(", ")}`,
+                409
+              )
+            }
+          }
         }
 
         // ---- MODE ISOLATION (user request 2025-11-28) -------------------

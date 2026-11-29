@@ -200,6 +200,30 @@ export async function roundFlow(competitionId: string, mod: { id: string; config
  *  in ANY order, but a STARTED round must be finished first — the engine
  *  refuses to move the pointer while the current round is still open.
  *  Without a target the first unfinished enabled round starts. */
+/** BUG-14 (owner direction 2026-11-29): an ENABLED round must carry its own
+ *  question list — silently drawing from the shared pool hid half-prepared
+ *  events. Returns the titles of enabled rounds with no published question
+ *  assigned (empty array = fine). Events with ZERO rounds are unaffected:
+ *  the plain bank still plays without any round structure. */
+export async function roundsWithoutQuestions(
+  competitionId: string,
+  mod: { id: string }
+): Promise<string[]> {
+  const rounds = await db.roundConfig.findMany({
+    where: { moduleId: mod.id, enabled: true },
+    select: { id: true, title: true },
+    orderBy: { ord: "asc" },
+  })
+  if (rounds.length === 0) return []
+  const counts = await db.question.groupBy({
+    by: ["roundId"],
+    where: { moduleId: mod.id, status: "published", roundId: { not: null } },
+    _count: { _all: true },
+  })
+  const assigned = new Map(counts.map((c) => [c.roundId as string, c._count._all]))
+  return rounds.filter((r) => (assigned.get(r.id) ?? 0) === 0).map((r) => r.title)
+}
+
 export async function nextRound(competitionId: string, targetRoundId?: string | null) {
   const mod = await mustGetModule(competitionId)
   if (mod.state !== "active" && mod.state !== "paused") {
@@ -208,6 +232,15 @@ export async function nextRound(competitionId: string, targetRoundId?: string | 
   // ALL-IN-ONE has no rounds to start — the cockpit never calls this there
   if (normalPlayMode(mod) === "allinone") {
     throw new DomainError("NO_ROUNDS", "All-in-one mode has no rounds — just ask the next question.", 409)
+  }
+  // every enabled round must carry its own list — no pool fallback (BUG-14)
+  const emptyRounds = await roundsWithoutQuestions(competitionId, mod)
+  if (emptyRounds.length > 0) {
+    throw new DomainError(
+      "ROUNDS_WITHOUT_QUESTIONS",
+      `Load questions into each round first (Question Bank → Rounds). Empty rounds: ${emptyRounds.join(", ")}`,
+      409
+    )
   }
   const flow = await roundFlow(competitionId, mod)
   // a started round must FINISH before another may start (Batch 16 rule)
@@ -651,7 +684,7 @@ export async function startTimer(competitionId: string) {
   const deadline = new Date(Date.now() + direct * 1000)
   await db.normalTurn.update({
     where: { id: turn.id },
-    data: { state: "ANSWERING", answerDeadline: deadline, pausedRemainingMs: null, pausedAt: null },
+    data: { state: "ANSWERING", answerDeadline: deadline, pausedRemainingMs: null, pausedAt: null, helpRequestedAt: null, helpRequestedSchoolId: null },
   })
   await db.normalAttempt.update({
     where: { turnId_ordinal: { turnId: turn.id, ordinal: 0 } },
@@ -701,13 +734,52 @@ export async function resumeTimer(competitionId: string) {
   const deadline = new Date(Date.now() + turn.pausedRemainingMs)
   await db.normalTurn.update({
     where: { id: turn.id },
-    data: { answerDeadline: deadline, pausedRemainingMs: null, pausedAt: null },
+    data: {
+      answerDeadline: deadline,
+      pausedRemainingMs: null,
+      pausedAt: null,
+      helpRequestedAt: null,
+      helpRequestedSchoolId: null,
+    },
   })
   await db.normalAttempt.update({
     where: { turnId_ordinal: { turnId: turn.id, ordinal: turn.passOrdinal } },
     data: { deadline },
   })
   return { deadline }
+}
+
+/** Participant asks for help; pause their own active answer timer atomically. */
+export async function requestHelp(competitionId: string, schoolId: string) {
+  const { turn } = await mustGetActiveTurn(competitionId)
+  if (turn.state !== "ANSWERING" || turn.activeSchoolId !== schoolId || !turn.answerDeadline) {
+    throw new DomainError("NOT_ACTIVE_ANSWER", "Help is available only while your school is answering.", 409)
+  }
+  if (turn.pausedAt) {
+    throw new DomainError("TIMER_PAUSED", "The timer is already paused. Ask the host to resume it.", 409)
+  }
+
+  const now = new Date()
+  const remainingMs = Math.max(0, turn.answerDeadline.getTime() - now.getTime())
+  const updated = await db.normalTurn.updateMany({
+    where: {
+      id: turn.id,
+      state: "ANSWERING",
+      activeSchoolId: schoolId,
+      pausedAt: null,
+      answerDeadline: { gt: now },
+    },
+    data: {
+      pausedAt: now,
+      pausedRemainingMs: remainingMs,
+      helpRequestedAt: now,
+      helpRequestedSchoolId: schoolId,
+    },
+  })
+  if (updated.count !== 1) {
+    throw new DomainError("HELP_UNAVAILABLE", "The answer timer ended before the request arrived.", 409)
+  }
+  return { pausedAt: now.toISOString(), remainingMs }
 }
 
 /** Reset the timer to the full configured duration (fresh countdown). */
@@ -726,7 +798,7 @@ export async function resetTimer(competitionId: string) {
   const deadline = new Date(Date.now() + seconds * 1000)
   await db.normalTurn.update({
     where: { id: turn.id },
-    data: { state: "ANSWERING", answerDeadline: deadline, pausedRemainingMs: null, pausedAt: null },
+    data: { state: "ANSWERING", answerDeadline: deadline, pausedRemainingMs: null, pausedAt: null, helpRequestedAt: null, helpRequestedSchoolId: null },
   })
   await db.normalAttempt.updateMany({
     where: { turnId: turn.id, outcome: "answering" },
@@ -910,7 +982,11 @@ async function advancePass(competitionId: string, turnId: string, forceAuto = fa
   })
   await db.normalTurn.update({
     where: { id: turnId },
-    data: { state: "ANSWERING", passOrdinal: nextOrdinal, activeSchoolId: candidate, answerDeadline: deadline, answerTriggeredAt: null },
+    data: {
+      state: "ANSWERING", passOrdinal: nextOrdinal, activeSchoolId: candidate,
+      answerDeadline: deadline, answerTriggeredAt: null,
+      pausedAt: null, pausedRemainingMs: null, helpRequestedAt: null, helpRequestedSchoolId: null,
+    },
   })
   return { passed: true, toSchoolId: candidate, points: award.points, seconds: award.seconds }
 }
@@ -975,7 +1051,10 @@ export async function hostChoosePassRecipient(competitionId: string, schoolId: s
 async function closeTurn(competitionId: string, turnId: string, reason?: string) {
   await db.normalTurn.update({
     where: { id: turnId },
-    data: { state: "CLOSED", closedAt: new Date(), answerDeadline: null, voidReason: reason ?? null },
+    data: {
+      state: "CLOSED", closedAt: new Date(), answerDeadline: null, voidReason: reason ?? null,
+      pausedAt: null, pausedRemainingMs: null, helpRequestedAt: null, helpRequestedSchoolId: null,
+    },
   })
 }
 
@@ -1004,6 +1083,8 @@ export async function endPassingAndReveal(competitionId: string) {
       answerDeadline: null,
       pausedRemainingMs: null,
       pausedAt: null,
+      helpRequestedAt: null,
+      helpRequestedSchoolId: null,
       voidReason: "passing ended by host",
     },
   })
@@ -1101,6 +1182,7 @@ export interface NormalSnapshot {
     // Session 2: timer pause state + media gate for cockpit controls
     pausedAt: string | null
     pausedRemainingMs: number | null
+    helpRequest: null | { requestedAt: string; schoolId?: string; schoolName?: string }
     mediaReady: boolean
     // 2026-12-02: the active school's mic trigger — the host's verdict
     // buttons unlock only once this is set
@@ -1287,6 +1369,17 @@ export async function normalSnapshot(
           selectionDeadline: latest.selectionDeadline?.toISOString() ?? null,
           pausedAt: latest.pausedAt?.toISOString() ?? null,
           pausedRemainingMs: latest.pausedRemainingMs,
+          helpRequest: latest.helpRequestedAt && latest.state === "ANSWERING"
+            ? viewer.isStaffView
+              ? {
+                  requestedAt: latest.helpRequestedAt.toISOString(),
+                  schoolId: latest.helpRequestedSchoolId ?? undefined,
+                  schoolName: schools.find((s) => s.id === latest.helpRequestedSchoolId)?.name,
+                }
+              : viewer.schoolId && viewer.schoolId === latest.helpRequestedSchoolId
+                ? { requestedAt: latest.helpRequestedAt.toISOString() }
+                : null
+            : null,
           mediaReady: latest.mediaReady,
           answerTriggeredAt: latest.answerTriggeredAt?.toISOString() ?? null,
           attempts: latest.attempts.map((a) => ({

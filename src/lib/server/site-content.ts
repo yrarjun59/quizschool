@@ -24,6 +24,8 @@ export interface SiteContent {
    *  (public display thank-you / winners ceremony). A path ("/api/media/…")
    *  or an absolute https URL; "" = no logo. (2026-12-02 ended-screen work) */
   adLogoUrl: string
+  /** Number of top-ranked schools featured in the projector ceremony. */
+  podiumCount: number
   /** thank-you copy on the ending screens (thank-you board + the quiet
    *  line under the winners podium) */
   thankYouLine: Bilingual
@@ -55,6 +57,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   },
   adEnabled: true,
   adLogoUrl: "",
+  podiumCount: 4,
   thankYouLine: {
     en: "This event has ended — thank you for being part of it.",
     ne: "कार्यक्रम सम्पन्न भयो — सहभागिताका लागि धन्यवाद।",
@@ -78,6 +81,7 @@ const KEY_MAP: Record<keyof SiteContent, string> = {
   adLine: "ad.line",
   adEnabled: "ad.enabled",
   adLogoUrl: "ad.logo",
+  podiumCount: "results.podiumCount",
   thankYouLine: "thanks.line",
   headerLogoUrl: "header.logo",
   footerLogoUrl: "footer.logo",
@@ -166,6 +170,12 @@ export async function writeSiteContent(
       encoded = JSON.stringify(validateBilingual(value, field))
     } else if (field === "adEnabled") {
       encoded = JSON.stringify(value === true)
+    } else if (field === "podiumCount") {
+      const count = Number(value)
+      if (!Number.isInteger(count) || count < 1 || count > 10) {
+        throw new DomainError("VALIDATION", "podiumCount must be an integer from 1 to 10.", 400)
+      }
+      encoded = JSON.stringify(count)
     } else if (LOGO_KEYS.has(field)) {
       encoded = JSON.stringify(validateLogoUrl(value, field))
     } else {

@@ -144,6 +144,29 @@ describe("poll-sync: setup", () => {
         pubN.json?.data?.published === 12 && pubQ.json?.data?.published === 12,
         `normal=${j(pubN.json?.data)} quick=${j(pubQ.json?.data)}`)
 
+      // BUG-14: rounds mode requires every enabled round to own its
+      // questions; configure this fixture explicitly instead of relying on
+      // the removed shared-pool fallback.
+      const authoring = (await call(admin, "GET", `/api/competitions/${eventId}/authoring`)).json
+      const normalQuestions = (authoring?.questions ?? []).filter(
+        (q: any) => q.type === "NORMAL" && q.roundId === null && q.status === "published"
+      )
+      const enabledRounds = (authoring?.rounds ?? []).filter((r: any) => r.enabled)
+      const mainRound = enabledRounds[0]
+      rec.expect("s7a Normal round exists", !!mainRound, `rounds=${enabledRounds.length}`)
+      for (const q of normalQuestions) {
+        const assigned = await call(admin, "POST", `/api/competitions/${eventId}/authoring`, {
+          op: "assignQuestionRound", questionId: q.id, roundId: mainRound?.id,
+        })
+        rec.expect(`s7a assign ${q.id}`, assigned.status === 200, `status=${assigned.status}`)
+      }
+      for (const round of enabledRounds.slice(1)) {
+        const disabled = await call(admin, "POST", `/api/competitions/${eventId}/authoring`, {
+          op: "updateRound", roundId: round.id, patch: { enabled: false },
+        })
+        rec.expect(`s7a disable ${round.id}`, disabled.status === 200, `status=${disabled.status}`)
+      }
+
       const write = await call(admin, "POST", `/api/competitions/${eventId}/ruleset`, {
         op: "writeValues", patch: RULES,
       })

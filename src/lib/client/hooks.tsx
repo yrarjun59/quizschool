@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { Lang } from "@/lib/types"
 import { nextPollDelay } from "@/lib/client/poll-rhythm"
+import { newRequestId } from "@/lib/client/api"
 
 // ---------------------------------------------------------------- language
 
@@ -149,7 +150,7 @@ export function useHeartbeat(
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          requestId: crypto.randomUUID(),
+          requestId: newRequestId(),
           payload: { command: "participant.heartbeat", ackedRevision },
         }),
       }).catch(() => {})

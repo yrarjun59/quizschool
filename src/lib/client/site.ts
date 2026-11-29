@@ -24,6 +24,7 @@ export interface SiteContentPublic {
   adLine: SiteBilingual
   adEnabled: boolean
   adLogoUrl: string
+  podiumCount: number
   thankYouLine: SiteBilingual
   headerLogoUrl: string
   footerLogoUrl: string
@@ -52,6 +53,7 @@ export const SITE_CONTENT_FALLBACK: SiteContentPublic = {
   },
   adEnabled: true,
   adLogoUrl: "",
+  podiumCount: 4,
   thankYouLine: {
     en: "This event has ended — thank you for being part of it.",
     ne: "कार्यक्रम सम्पन्न भयो — सहभागिताका लागि धन्यवाद।",

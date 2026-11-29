@@ -3,6 +3,15 @@
 import type { ApiError, CommandEnvelope, Lang } from "@/lib/types"
 import { isApiError } from "@/lib/types"
 
+// crypto.randomUUID exists only in secure contexts (HTTPS or localhost).
+// Plain-HTTP LAN origins (e.g. http://192.168.1.x:3000 from a phone) don't
+// have it — fall back to a time+random id (BUG-10).
+export function newRequestId(): string {
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
 export class ApiCallError extends Error {
   code: string
   status: number
@@ -35,7 +44,7 @@ export async function apiPost<T>(
   opts?: { expectedRevision?: number }
 ): Promise<T> {
   const envelope: CommandEnvelope = {
-    requestId: crypto.randomUUID(),
+    requestId: newRequestId(),
     expectedRevision: opts?.expectedRevision,
     payload,
   }
@@ -72,7 +81,9 @@ export function errMessage(e: unknown, lang: Lang, fallbackKey: (l: Lang) => str
         : "Security check blocked the request — refresh the page and try again."
     }
     if (e.code === "NETWORK" || e.status === 0) {
-      return lang === "ne" ? "सर्भरसँग जडान हुन सकेन।" : "Cannot reach the server."
+      return lang === "ne"
+        ? "सर्भरसँग जडान हुन सकेन — क्विज स्क्रिनसँग उही Wi-Fi मा हुनुहुन्छ भनी जाँच्नुहोस्।"
+        : "Cannot reach the quiz server — check that this device is on the same Wi-Fi as the quiz screen."
     }
     return e.message
   }

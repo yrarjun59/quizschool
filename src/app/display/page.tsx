@@ -177,7 +177,7 @@ export default function PublicDisplay() {
                 edges — never over the center advertisement. During the
                 RELEASED celebration the pills fold away (the podium carries
                 the school identities) and only the counter chip remains. */}
-            <FloatingSchools comp={comp} lang={lang} released={comp.lifecycle === "released"} />
+            <FloatingSchools comp={comp} lang={lang} released={comp.lifecycle === "released" || (preStart && preBoard === "ready")} />
 
             {/* center stage — full width, the school names float AROUND it.
                 Audience flow: welcome/ads → access codes (join) → ready →
@@ -469,6 +469,7 @@ function CodesBoard({
  */
 function ReadyBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne" }) {
   const readyCount = comp.schools.filter((s) => s.ready).length
+  const readySchools = comp.schools.filter((s) => s.ready)
   return (
     <section className="flex flex-1 flex-col items-center justify-center text-center">
       <div className="flex h-24 w-24 items-center justify-center rounded-full bg-leaf/20">
@@ -484,6 +485,14 @@ function ReadyBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne"
         {comp.schools.length} {lang === "ne" ? "विद्यालय जोडिए" : "schools joined"} · {readyCount}{" "}
         {lang === "ne" ? "तयार" : "ready"}
       </p>
+      <ul aria-label={lang === "ne" ? "तयार विद्यालयहरू" : "Ready schools"} className="mt-5 grid w-full max-w-3xl grid-cols-1 gap-2 sm:grid-cols-2">
+        {readySchools.map((school) => (
+          <li key={school.id} className="flex items-center gap-2 rounded-[12px] border border-leaf/30 bg-leaf/10 px-4 py-2 text-left text-sm font-semibold text-ivory">
+            <CheckCircle2 size={16} className="shrink-0 text-leaf" aria-hidden />
+            <span className="truncate">{school.name}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -1006,6 +1015,9 @@ function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
   const released = d?.released ?? null
   const rows = released?.rows ?? d?.rows ?? []
   const hasRows = rows.length > 0
+  const podiumCount = Math.max(1, Math.min(10, Math.floor(site?.podiumCount ?? 4)))
+  const podiumRows = rows.slice(0, podiumCount)
+  const fullListDelay = `${0.3 + podiumRows.length * 0.35 + 0.35}s`
 
   return (
     <section className="relative mt-3 flex flex-1 flex-col items-center">
@@ -1034,7 +1046,7 @@ function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
               lives on the results sheet — the projector keeps the ceremony
               clean. */}
           <ol className="mt-3 w-full max-w-4xl space-y-2 lg:mt-4">
-            {rows.slice(0, 4).map((r, i) => {
+            {podiumRows.map((r, i) => {
               const rankNo = r.rank ?? i + 1
               const kit = RANK_KIT[rankNo] ?? RANK_KIT[3]!
               const champion = rankNo === 1
@@ -1088,13 +1100,13 @@ function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
             })}
           </ol>
 
-          {/* everyone else — compact list, same school-icon treatment */}
-          {rows.length > 4 && (
+          {/* the full table follows the staged podium reveal */}
+          {rows.length > 0 && (
             <div
               className="qs-podium-rise mt-2.5 w-full max-w-3xl rounded-[16px] border border-ivory/10 bg-ivory/5 px-5 py-1.5"
-              style={{ ["--rise-delay" as string]: "1.35s" }}
+              style={{ ["--rise-delay" as string]: fullListDelay }}
             >
-              {rows.slice(4).map((r) => (
+              {rows.map((r) => (
                 <div key={r.schoolId} className="flex items-center gap-3 border-b border-ivory/10 py-1 last:border-0">
                   <span className="qs-clock flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ivory/10 text-xs font-bold text-ivory/80">
                     {r.rank}
@@ -1218,7 +1230,8 @@ function ThankYouBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
   const thankYouLine = site
     ? pickBilingual(site.thankYouLine, lang)
     : (lang === "ne" ? "कार्यक्रम सम्पन्न भयो — सहभागिताका लागि धन्यवाद।" : "This event has ended — thank you for being part of it.")
-  const top = (resPoll.data?.released?.rows ?? []).filter((r) => (r.rank ?? 99) <= 3).slice(0, 3)
+  const podiumCount = Math.max(1, Math.min(10, Math.floor(site?.podiumCount ?? 4)))
+  const top = (resPoll.data?.released?.rows ?? []).slice(0, podiumCount)
   return (
     <section className="flex flex-1 flex-col items-center justify-center text-center">
       <div className="qs-champion-glow flex h-20 w-20 items-center justify-center rounded-full border border-gold/50 bg-gold/15">

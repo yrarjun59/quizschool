@@ -703,6 +703,15 @@ export async function redeemCode(params: {
         status: "ACTIVE",
       },
     })
+    // BUG-12 (owner direction 2026-11-29): a school that redeemed its code
+    // and holds an ACTIVE lease IS present and ready — auto-mark it so the
+    // launch checklist never shows "0 ready" against connected desks. The
+    // desk can still withdraw with the lobby's "Not ready" button.
+    await db.schoolLobbyState.upsert({
+      where: { schoolId },
+      create: { schoolId, ready: true, readyAt: new Date() },
+      update: { ready: true, readyAt: new Date(), lastSeenAt: new Date() },
+    })
   }
 
   // one registry row per (event, role, school slot): replace any prior row

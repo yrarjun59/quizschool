@@ -443,6 +443,10 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
                   {notReadyCodes.length > 0 && (
                     <li>
                       {lang === "ne" ? "तयार नभएका विद्यालय:" : "Schools not ready:"} {notReadyCodes.join(" · ")}
+                      {" — "}
+                      {lang === "ne"
+                        ? "जोडिएका डेस्क आफैँ तयार हुन्छन्; 'तयार छैनौं' थिचेका वा नआएका डेस्क मात्र यहाँ देखिन्छन्।"
+                        : "joined desks are ready automatically — only desks that never joined or pressed Not ready appear here."}
                     </li>
                   )}
                 </ul>

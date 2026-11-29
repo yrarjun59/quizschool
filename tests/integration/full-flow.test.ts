@@ -623,6 +623,28 @@ describe("full-flow: launch — readiness, approvals, prepare, lobby, start", ()
         && pubAfterStart.json?.totals?.available === 0,
         `status=${pubAfterStart.status} codes=${pubAfterStart.json?.codes?.length} totals=${j(pubAfterStart.json?.totals)}`)
 
+      // BUG-14 rule (owner direction): every ENABLED round must carry its own
+      // question list — empty rounds refuse to start. Load the whole Normal
+      // pool into Round 1 and disable the other skeleton rounds first, and
+      // prove the guard rejects an empty-round start before that.
+      const guard = await launch("startRound", { moduleType: "NORMAL" })
+      rec.expect("h4b startRound with empty skeleton rounds → 409 ROUNDS_WITHOUT_QUESTIONS",
+        guard.status === 409 && guard.json?.error?.code === "ROUNDS_WITHOUT_QUESTIONS",
+        `status=${guard.status} code=${guard.json?.error?.code}`)
+
+      const authPre = await call(admin, "GET", `/api/competitions/${eventId}/authoring`)
+      const poolQs = (authPre.json?.questions ?? []).filter(
+        (q: any) => q.type === "NORMAL" && q.roundId === null && q.status === "published"
+      )
+      const allRounds = (authPre.json?.rounds ?? []).filter((r: any) => r.enabled)
+      const mainRound = allRounds[0]
+      for (const q of poolQs) {
+        await authoring("assignQuestionRound", { questionId: q.id, roundId: mainRound.id })
+      }
+      for (const r of allRounds.slice(1)) {
+        await authoring("updateRound", { roundId: r.id, patch: { enabled: false } })
+      }
+
       const sr = await launch("startRound", { moduleType: "NORMAL" })
       rec.expect("h5 startRound NORMAL → module active", sr.status === 200 && sr.json?.data?.moduleState === "active",
         `status=${sr.status} data=${j(sr.json?.data)}`)
@@ -656,6 +678,22 @@ describe("full-flow: Normal round scoring (exact arithmetic)", () => {
       const pub = await normalCmd("normal.publish")
       rec.expect("t2 publish → ANSWERING with deadline", pub.status === 200 && !!pub.json?.data?.deadline,
         `status=${pub.status} deadline=${pub.json?.data?.deadline}`)
+
+      const activeDesk = schoolJars.find((s) => s.schoolId === t?.ownerSchoolId)
+      const help = activeDesk
+        ? await call(activeDesk.jar, "POST", `/api/competitions/${eventId}/normal`, {
+            requestId: nrid("normal.requestHelp"), payload: { command: "normal.requestHelp" },
+          })
+        : { status: 0, json: null }
+      const helpedSnap = await normalSnap()
+      rec.expect("t2a active school help request pauses its timer", help.status === 200 && !!helpedSnap.json?.turn?.pausedAt,
+        `status=${help.status} pausedAt=${helpedSnap.json?.turn?.pausedAt}`)
+      rec.expect("t2b host snapshot identifies the requesting school", helpedSnap.json?.turn?.helpRequest?.schoolId === t?.ownerSchoolId,
+        `helpRequest=${j(helpedSnap.json?.turn?.helpRequest)}`)
+      const resumed = await normalCmd("normal.resumeTimer")
+      const resumedSnap = await normalSnap()
+      rec.expect("t2c host resume clears the help request", resumed.status === 200 && !resumedSnap.json?.turn?.helpRequest && !resumedSnap.json?.turn?.pausedAt,
+        `status=${resumed.status} turn=${j(resumedSnap.json?.turn)}`)
 
       const v = await normalCmd("normal.verdict", { verdict: "incorrect" })
       rec.expect("t3 verdict incorrect accepted", v.status === 200, `status=${v.status} ${j(v.json?.error ?? "")}`)

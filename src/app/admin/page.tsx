@@ -81,6 +81,7 @@ interface SiteContentValue {
   /** advertiser logo (single string, NOT bilingual) — shown beside the
    *  advertisement line on the welcome + event-ended screens */
   adLogoUrl: string
+  podiumCount: number
   /** thank-you copy on the ending screens + under the winners podium */
   thankYouLine: SiteBilingual
   /** header brand logo ("" = built-in NepalGlobeLogo) */
@@ -95,7 +96,7 @@ interface SiteContentValue {
  *  inputs, never through the per-language field list */
 type SiteLogoField = "adLogoUrl" | "headerLogoUrl" | "footerLogoUrl"
 
-type SiteTextField = keyof Omit<SiteContentValue, "adEnabled" | SiteLogoField>
+type SiteTextField = keyof Omit<SiteContentValue, "adEnabled" | "podiumCount" | SiteLogoField>
 
 const SITE_TEXT_FIELDS: { key: SiteTextField; en: string; ne: string; long?: boolean }[] = [
   { key: "heroTitle", en: "Hero title (the ONE landing line)", ne: "शीर्षक (ल्यान्डिङको एउटै लाइन)" },
@@ -257,6 +258,7 @@ function AdminWorkspace() {
   const siteLocked = siteForbidden
   const siteDirty = !!site && !!siteDraft && (
     siteDraft.adEnabled !== site.adEnabled ||
+    siteDraft.podiumCount !== site.podiumCount ||
     SITE_LOGO_FIELDS.some((f) => siteDraft[f.key] !== site[f.key]) ||
     SITE_TEXT_FIELDS.some((f) => siteDraft[f.key].en !== site[f.key].en || siteDraft[f.key].ne !== site[f.key].ne)
   )
@@ -279,6 +281,7 @@ function AdminWorkspace() {
       }
     }
     if (siteDraft.adEnabled !== site.adEnabled) patch.adEnabled = siteDraft.adEnabled
+    if (siteDraft.podiumCount !== site.podiumCount) patch.podiumCount = siteDraft.podiumCount
     for (const f of SITE_LOGO_FIELDS) {
       if (siteDraft[f.key] !== site[f.key]) patch[f.key] = siteDraft[f.key].trim()
     }
@@ -917,6 +920,28 @@ function AdminWorkspace() {
                             disabled={siteLocked}
                           />
                         </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border bg-ivory p-3">
+                        <div>
+                          <Label htmlFor="sc-podium-count" className="text-sm">
+                            {lang === "ne" ? "विजेता पोडियममा कति विद्यालय?" : "Schools featured on the winners podium"}
+                          </Label>
+                          <p className="mt-0.5 text-[11px] text-secondary-slate">
+                            {lang === "ne" ? "पूर्ण नतिजा सूची पोडियमपछि देखिन्छ। १ देखि १० सम्म।" : "The full results list follows the podium. Choose 1 to 10."}
+                          </p>
+                        </div>
+                        <Input
+                          id="sc-podium-count"
+                          type="number"
+                          min={1}
+                          max={10}
+                          step={1}
+                          className="h-9 w-24 rounded-[10px] bg-card text-sm"
+                          value={siteDraft.podiumCount}
+                          disabled={siteLocked}
+                          onChange={(e) => setSiteDraft({ ...siteDraft, podiumCount: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })}
+                        />
+                      </div>
 
                         {/* the editable logo URLs (single strings): header
                             brand, footer credit, advertiser */}

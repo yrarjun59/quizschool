@@ -8,7 +8,7 @@ import {
   startTimer, recordVerdict, hostChoosePassRecipient, revealAnswer,
   adjustTimer, sweepTimeouts, normalSnapshot,
   markMediaReady, pauseTimer, resumeTimer, resetTimer, endPassingAndReveal,
-  setQuestionLimit, nextRound, triggerAnswer,
+  setQuestionLimit, nextRound, triggerAnswer, requestHelp,
 } from "@/lib/server/normal-engine"
 import { withReceipt } from "@/lib/server/receipts"
 import { readRuleset } from "@/lib/server/ruleset"
@@ -107,6 +107,7 @@ interface CmdBody {
     | "normal.openTurn"
     | "normal.participantSelect"
     | "normal.triggerAnswer"
+    | "normal.requestHelp"
     | "normal.hostAssignQuestion"
     | "normal.publish"
     | "normal.startTimer"
@@ -222,6 +223,36 @@ export async function POST(
       })
       if (!r.replayed) {
         await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+      }
+      return NextResponse.json({ ok: true, requestId, replayed: r.replayed, data: r.result })
+    } catch (e) {
+      return engineFail(e, competitionId, user.id, cmd)
+    }
+  }
+
+  // A school may ask for help only on its own active desk. The engine pauses
+  // the authoritative timer and the staff snapshot carries the request.
+  if (cmd === "normal.requestHelp") {
+    if (!isSchool || !mySchoolId) return jsonError("FORBIDDEN_ROLE", "School role required.", 403)
+    try {
+      await requireActiveDesk(competitionId, mySchoolId, sessionTokenHash)
+    } catch (e) {
+      return engineFail(e, competitionId, user.id, cmd)
+    }
+    try {
+      const r = await withReceipt({
+        competitionId, actorUserId: user.id, command: cmd, requestId,
+        payload: { schoolId: mySchoolId },
+        exec: () => requestHelp(competitionId, mySchoolId),
+      })
+      if (!r.replayed) {
+        await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+        await audit({
+          competitionId,
+          actorUserId: user.id,
+          action: "normal.requestHelp",
+          detail: { schoolId: mySchoolId },
+        })
       }
       return NextResponse.json({ ok: true, requestId, replayed: r.replayed, data: r.result })
     } catch (e) {

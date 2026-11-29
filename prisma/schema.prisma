@@ -435,6 +435,10 @@ model NormalTurn {
   // pausedRemainingMs (remaining time preserved across pause/resume)
   pausedRemainingMs Int?
   pausedAt      DateTime?
+  // Participant-initiated hold: the active school asked the host for help,
+  // so the server paused the answer timer and surfaced this notice to staff.
+  helpRequestedAt DateTime?
+  helpRequestedSchoolId String?
   // Session 2: host must mark media as shown before the timer may start
   // (timerStart=after_media or host_manual; guards media playback time)
   mediaReady    Boolean      @default(false)

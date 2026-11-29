@@ -83,6 +83,17 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
     { intervalMs: 2000 }
   )
 
+  // This poll must be declared before the loading/error returns below so the
+  // workspace keeps the same hook order while its competition snapshot loads.
+  const quickRunPoll = usePolling(
+    useCallback(
+      () => apiGet<{ state: string }>(`/api/competitions/${eventParam}/quick`),
+      [eventParam]
+    ),
+    { intervalMs: 3000, paused: !snapPoll.data?.competition?.id }
+  )
+  const quickRunState = quickRunPoll.data?.state ?? null
+
   const [cmdBusy, setCmdBusy] = useState<string | null>(null)
   const [healthOpen, setHealthOpen] = useState(false)
   const [editSchool, setEditSchool] = useState<{ id: string; code: string; name: string; nameNp: string; location: string } | null>(null)
@@ -167,6 +178,9 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
       ? activeModules.reduce((a, b) => ((b.revision ?? 0) > (a.revision ?? 0) ? b : a))
       : (activeModules[0] ?? null)
 
+  // BUG-15: the mode bar must not claim "In play" when the Rapid run is
+  // merely ARMED (module active, run still pending). This read-only poll
+  // (the quick GET never spawns runs) tells armed from live apart.
   async function startRound(moduleType: "NORMAL" | "QUICK") {
     try {
       await apiPost(`/api/competitions/${compD.id}/launch`, { op: "startRound", moduleType })
@@ -346,7 +360,7 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
             competitionId={compD.id}
             lifecycle={lifecycle}
             approvals={compD.approvals}
-            isOwner={snap.viewer.isOwner}
+            canConfirm={snap.viewer.isOwner || snap.viewer.canControl}
             revision={snap.revision}
             busy={cmdBusy !== null}
             lang={lang}
@@ -414,8 +428,12 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-card px-4 py-3 qs-card-shadow">
               <div className="flex items-center gap-2.5 text-sm">
                 {activeModule?.type === "QUICK" ? (
-                  <><Zap size={16} className="text-crimson" aria-hidden />
-                    <span className="font-bold text-ink">{lang === "ne" ? "चालु: र्‍यापिड फायर" : "In play: Rapid Fire"}</span></>
+                  <><Zap size={16} className={quickRunState === "active" ? "text-crimson" : "text-[#b98a2f]"} aria-hidden />
+                    <span className="font-bold text-ink">
+                      {quickRunState === "active"
+                        ? (lang === "ne" ? "चालु: र्‍यापिड फायर" : "In play: Rapid Fire")
+                        : (lang === "ne" ? "र्‍यापिड फायर तयार — तल Start थिच्नुहोस्" : "Rapid Fire armed — press Start below")}
+                    </span></>
                 ) : activeModule?.type === "NORMAL" ? (
                   <><Timer size={16} className="text-leaf" aria-hidden />
                     <span className="font-bold text-ink">{lang === "ne" ? "चालु: सामान्य राउन्ड" : "In play: Normal round"}</span></>
@@ -640,12 +658,14 @@ function ConsoleChooser({
 // ---------------------------------------------------------------- setup panel
 
 function SetupPanel({
-  competitionId, lifecycle, approvals, isOwner, revision, busy, lang, onCommand, onRefresh,
+  competitionId, lifecycle, approvals, canConfirm, revision, busy, lang, onCommand, onRefresh,
 }: {
   competitionId: string
   lifecycle: string
   approvals: { normalEngine?: boolean; quickEngine?: boolean; rules?: boolean; schoolsRegistered?: boolean }
-  isOwner: boolean
+  // host OR admin — the server's setApprovals gate already accepts both
+  // (2026-12-02); the switches were admin-only visuals before BUG-13
+  canConfirm: boolean
   revision: number
   busy: boolean
   lang: "en" | "ne"
@@ -786,6 +806,11 @@ function SetupPanel({
             {notReady.length > 0 && (
               <p className="mt-0.5 font-normal">
                 {lang === "ne" ? "तयार नभएका:" : "Not ready:"} {notReady.map((s) => s.code).join(" · ")}
+                {/* BUG-12 companion: auto-ready on join makes this rarer —
+                    explain what "ready" means so the host is never confused */}
+                {lang === "ne"
+                  ? " (कोड सफल भएर जोडिएका डेस्क आफैँ तयार भएका हुन्छन् — लबीमा 'तयार छैनौं' थिचे मात्र झर्छ।)"
+                  : " (desks that joined with a valid code are ready automatically — a desk only drops out by pressing Not ready in its lobby.)"}
               </p>
             )}
           </div>
@@ -838,12 +863,12 @@ function SetupPanel({
       {/* engine approvals card — single-admin switches */}
       <div className="rounded-[18px] border border-border bg-card p-5 qs-card-shadow">
         <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
-          {lang === "ne" ? "इन्जिन स्वीकृति (एडमिन)" : "Engine approvals (admin)"}
+          {lang === "ne" ? "इन्जिन स्वीकृति (होस्ट/एडमिन)" : "Engine approvals (host / admin)"}
         </h3>
         <p className="mt-1 text-[11px] leading-4 text-secondary-slate">
           {lang === "ne"
-            ? "आधिकारिक सुरुता दुवै इन्जिन र नियमावली स्वीकृत हुनुपर्छ — एडमिनले मात्र बदल्न सक्छ।"
-            : "Official start needs both engines and the rulebook approved — admin-only switches."}
+            ? "आधिकारिक सुरुता दुवै इन्जिन र नियमावली स्वीकृत हुनुपर्छ — होस्ट वा एडमिनले पुष्टि गर्न सक्छ।"
+            : "Official start needs both engines and the rulebook approved — the host or admin confirms each switch."}
         </p>
         <div className="mt-4 space-y-2.5">
           {approvalRows.map((row) => (
@@ -864,7 +889,7 @@ function SetupPanel({
                   </span>
                 )}
               </span>
-              {isOwner ? (
+              {canConfirm ? (
                 <Switch
                   checked={row.on}
                   disabled={busy}

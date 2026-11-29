@@ -13,7 +13,7 @@ import { StateEmpty, StateLoading } from "@/components/states"
 import {
   Check, X, Clock, Ban, Forward, Eye, Play, Users, Trophy, Mic,
   Pause, RotateCcw, ImageIcon, CheckCircle2, XCircle, ArrowRightCircle,
-  AlarmClock, Infinity as InfinityIcon, ListOrdered, Plus, Zap,
+  AlarmClock, Infinity as InfinityIcon, ListOrdered, Plus, Zap, HandHelping,
 } from "lucide-react"
 
 interface NormalState {
@@ -26,6 +26,7 @@ interface NormalState {
     selectionDeadline: string | null
     pausedAt: string | null; pausedRemainingMs: number | null; mediaReady: boolean
     answerTriggeredAt: string | null
+    helpRequest: null | { requestedAt: string; schoolId: string; schoolName: string }
     attempts: { ordinal: number; schoolId: string; outcome: string; pointsDelta: number; secondsGiven: number; judgeRecommendation: string | null }[]
   }
   questionPublic: null | {
@@ -692,12 +693,12 @@ export function NormalCockpit({ competitionId, schools }: {
                     <div className="w-full max-w-md rounded-[14px] border border-gold/40 bg-gold/10 px-4 py-4 text-left">
                       <p className="flex items-center gap-1.5 text-sm font-bold text-[#8a6a1f]">
                         <Zap size={15} aria-hidden />
-                        {lang === "ne" ? "अर्को खण्ड: र्‍यापिड क्विज" : "Next section: Rapid Quiz"}
+                        {lang === "ne" ? "अर्को खण्ड (वैकल्पिक): र्‍यापिड क्विज" : "Next module (optional): Rapid Fire"}
                       </p>
                       <p className="mt-1 text-xs leading-5 text-secondary-slate">
                         {lang === "ne"
-                          ? "सबै तयार भएपछि र्‍यापिड क्विज सुरु गर्नुहोस् — त्यसको नियमावली आफैँमा छ (कुल समय, कुल प्रश्न, अङ्क, जरिवाना)।"
-                          : "Start the Rapid Quiz once everyone is ready — it carries its own rulebook (total timer, total questions, points, penalty)."}
+                          ? "र्‍यापिड क्विज छुट्टै खण्ड हो, राउन्ड होइन — चाहनुहुन्छ भने मात्र सुरु गर्नुहोस्। यसको आफ्नै नियमावली छ (कुल समय, कुल प्रश्न, अङ्क, जरिवाना)। नगर्ने हो भने यहीँबाट इभेन्ट टुङ्ग्याउन सकिन्छ।"
+                          : "Rapid Fire is a separate module, not a round — start it only if you want it. It carries its own rulebook (total timer, total questions, points, penalty). Skip it and end the event from here if you're done."}
                       </p>
                       <div className="mt-3 flex flex-wrap gap-2">
                         <Button
@@ -977,6 +978,15 @@ export function NormalCockpit({ competitionId, schools }: {
 
           {/* answering: timer controls */}
           {canControl && turn && turn.state === "ANSWERING" && (
+            <>
+            {turn.helpRequest && (
+              <div role="status" className="mx-auto mt-4 flex max-w-xl items-center justify-center gap-2 rounded-[12px] border border-gold/50 bg-gold/10 px-4 py-3 text-center text-sm font-bold text-[#8a6a1f]">
+                <HandHelping size={17} aria-hidden />
+                {lang === "ne"
+                  ? `${turn.helpRequest.schoolName} ले सहयोग माग्नुभएको छ — समय रोकिएको छ।`
+                  : `${turn.helpRequest.schoolName} asked for help. Their timer is paused.`}
+              </div>
+            )}
             <div className="mx-auto mt-3 flex flex-wrap items-center justify-center gap-2">
               {turn.pausedAt ? (
                 <Button
@@ -984,7 +994,9 @@ export function NormalCockpit({ competitionId, schools }: {
                   disabled={busy !== null}
                   onClick={() => send("resume", { command: "normal.resumeTimer" })}
                 >
-                  <Play aria-hidden /> {lang === "ne" ? "टाइमर जारी" : "Resume timer"}
+                  <Play aria-hidden /> {turn.helpRequest
+                    ? (lang === "ne" ? "सहयोगपछि जारी राख्नुहोस्" : "Resume after helping")
+                    : (lang === "ne" ? "टाइमर जारी" : "Resume timer")}
                 </Button>
               ) : (
                 <Button
@@ -1015,6 +1027,7 @@ export function NormalCockpit({ competitionId, schools }: {
                 <Eye aria-hidden /> {lang === "ne" ? "पास टड्काएर उत्तर देखाउने" : "End passing & reveal"}
               </Button>
             </div>
+            </>
           )}
 
           {/* PASS_PENDING: who receives the pass */}
