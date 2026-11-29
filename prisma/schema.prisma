@@ -1,0 +1,707 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  // DATABASE_URL example (add ?socket_timeout=30&connection_limit=1 for
+  // write-heavy events — SQLite has a single writer; the app also serializes
+  // Quick submissions in-process):
+  // file:./db/custom.db?socket_timeout=30
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- accounts
+
+model User {
+  id            String        @id @default(cuid())
+  username      String        @unique // login name, e.g. owner, host1, sch-gyanodaya
+  displayName   String
+  passwordHash  String // scrypt: salt$hash
+  // global platform role: OWNER | STAFF | SCHOOL | PRESENTER
+  // event-scoped roles live on Membership
+  platformRole  String        @default("SCHOOL")
+  // OWNER account allowed to provision other accounts; false for delegated ones
+  canProvision  Boolean       @default(false)
+  active        Boolean       @default(true)
+  // marked for synthetic accounts created by code redemption (dev-*)
+  isRehearsal   Boolean       @default(false)
+  // reusable direct-login link token for /login?via=… (owner-issued; LAN use)
+  loginToken    String?       @unique
+  note          String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  memberships   Membership[]
+  sessions      AuthSession[]
+  auditLogs     AuditLog[]
+  deviceLeases  DeviceLease[]
+  commandReceipts CommandReceipt[]
+  uploadedMedia  MediaAsset[]
+  issuedAccessCodes AccessCode[] @relation("AccessCodeIssuer")
+  releasedResults  ResultRelease[] @relation("ResultReleaseBy")
+  authoredNews     NewsItem[] @relation("NewsAuthor")
+}
+
+model AuthSession {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique // sha256 of the opaque cookie token
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  ipHint      String? // coarse hint only, no full address in logs
+  userAgent   String?
+}
+
+// ---------------------------------------------------------------- competition
+
+model Competition {
+  id           String   @id @default(cuid())
+  // short human code shown on login / participant event select, e.g. NEP-2026-A
+  code         String   @unique
+  name         String
+  nameNp       String? // Nepali display name
+  // events are real competition records
+  mode         String   @default("OFFICIAL")
+  // draft|prepared|lobby|running|paused|recovery|finished|finalized|released|archived|aborted
+  lifecycle    String   @default("draft")
+  version      Int      @default(1) // bumped on every mutation for optimistic control
+  // engine/rule approvals gate the event start (part of the prepare checklist)
+  approvals    String   @default("{}") // JSON {normalEngine, quickEngine, rules}
+  // 2026-12-02: the screen-violation freeze-lock is a per-event RUNTIME
+  // toggle on the Launch tab (default OFF — the host desk tests with split
+  // screens). ON = participant desks watch focus/blur and the host table
+  // pulses red on violations; OFF = no monitoring anywhere.
+  screenLockEnabled Boolean @default(false)
+  // wall-clock anchors for the elapsed-time display (set on start / finish)
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  memberships  Membership[]
+  schools      School[]
+  deviceLeases DeviceLease[]
+  modules      ModuleRun[]
+  questions    Question[]
+  auditLogs    AuditLog[]
+  ruleset      Ruleset?
+  categories   Category[]
+  mediaAssets  MediaAsset[]
+  rounds       RoundConfig[]
+  turns        NormalTurn[]
+  scoreFacts   ScoreFact[]
+  commandReceipts CommandReceipt[]
+  deviceAcks   DeviceAck[]
+  accessCodes  AccessCode[] @relation("AccessCodeEvent")
+  deviceRegistry DeviceRegistry[] @relation("RegistryEvent")
+  quickRuns    QuickRun[] @relation("QuickRunEvent")
+  resultReleases ResultRelease[] @relation("ResultReleaseEvent")
+  newsItems    NewsItem[]
+}
+
+// event-scoped announcements shown on the public /news page (Session 2).
+// Restored during the 2025-11-28 deployment audit — the model had been
+// dropped from the schema while news.ts still used it (runtime 500s).
+model NewsItem {
+  id            String      @id @default(cuid())
+  competitionId String
+  competition   Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  // free-form slug: general | schedule | results | urgent | venue-custom
+  category      String      @default("general")
+  title         String
+  body          String
+  // draft | published — drafts are invisible publicly
+  status        String      @default("published")
+  pinned        Boolean     @default(false)
+  publishedAt   DateTime    @default(now())
+  editedAt      DateTime?
+  createdById   String?
+  createdBy     User?       @relation("NewsAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([competitionId, status, publishedAt])
+}
+
+// event-scoped role assignment; a user may hold different roles per event
+model Membership {
+  id            String       @id @default(cuid())
+  userId        String
+  competitionId String
+  // HOST | JUDGE | SCHOOL | PRESENTER | OWNER (owner membership implicit but kept explicit for event dashboards)
+  role          String
+  schoolId      String? // set when role = SCHOOL
+  createdAt     DateTime     @default(now())
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  school        School?      @relation(fields: [schoolId], references: [id])
+  @@unique([userId, competitionId, role])
+  @@index([competitionId, role])
+}
+
+model School {
+  id            String       @id @default(cuid())
+  competitionId String
+  // unique per event, e.g. GYAN-01
+  code          String
+  name          String
+  nameNp        String?
+  location      String?
+  eligible      Boolean      @default(true)
+  // set when this school's access code is redeemed (bulk import -> live join)
+  registeredAt  DateTime?
+  createdAt     DateTime     @default(now())
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  memberships   Membership[]
+  deviceLeases  DeviceLease[]
+  // ready / online presence for the lobby
+  lobbyStates   SchoolLobbyState[]
+  attempts      NormalAttempt[]
+  scoreFacts    ScoreFact[]
+  deviceAcks    DeviceAck[]
+  issuedAccessCodes AccessCode[] @relation("AccessCodeSchool")
+  registryEntries DeviceRegistry[] @relation("DeviceRegistrySchool")
+  quickAssignments QuickAssignment[] @relation("QuickAssignmentSchool")
+  quickResponses QuickResponse[] @relation("QuickResponseSchool")
+  @@unique([competitionId, code])
+  @@index([competitionId])
+}
+
+// per-school lobby state: readiness + online presence
+model SchoolLobbyState {
+  id         String    @id @default(cuid())
+  schoolId   String    @unique
+  school     School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  ready      Boolean   @default(false)
+  readyAt    DateTime?
+  lastSeenAt DateTime? // participant poll heartbeat -> presence, separate from ready
+  updatedAt  DateTime  @updatedAt
+}
+
+model DeviceLease {
+  id               String       @id @default(cuid())
+  competitionId    String
+  schoolId         String
+  userId           String
+  sessionTokenHash String? // sha256 of the claiming session's cookie token
+  deviceLabel      String?
+  // ACTIVE | REVOKED
+  status           String       @default("ACTIVE")
+  grantedAt        DateTime     @default(now())
+  lastSeenAt       DateTime     @default(now())
+  revokedAt        DateTime?
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  school        School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessCode    AccessCode?     @relation("AccessCodeLease")
+  registry      DeviceRegistry? @relation("RegistryLease")
+  @@index([competitionId, schoolId, status])
+}
+
+// ---------------------------------------------------------------- modules & content
+
+// one module (Normal / Quick Fire) per competition, ordered; engines in later batches
+model ModuleRun {
+  id            String       @id @default(cuid())
+  competitionId String
+  // NORMAL | QUICK
+  type          String
+  order         Int
+  // pending|active|paused|finished
+  state         String       @default("pending")
+  revision      Int          @default(0)
+  config        String       @default("{}") // JSON: seconds defaults, points, pass rules
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  questions     Question[]
+  rounds        RoundConfig[]
+  turns         NormalTurn[]
+  quickRuns     QuickRun[] @relation("QuickRunModule")
+  @@unique([competitionId, type])
+  @@index([competitionId, order])
+}
+
+// question bank items; Normal = open verbal answer, Quick = MCQ.
+// Batch 02: belongs to a round (Normal), carries format + status + revisions;
+// legacy fields kept for Batch 01 compatibility.
+model Question {
+  id            String       @id @default(cuid())
+  competitionId String
+  moduleId      String
+  roundId       String? // Normal rounds; null = pool question
+  type          String // NORMAL | QUICK
+  // stable logical id for question packs, e.g. "n-001"
+  logicalId     String?
+  order         Int          @default(0)
+  prompt        String
+  promptNp      String? // Nepali variant of the prompt
+  answer        String // private expected answer (host/judge only, never broadcast)
+  answerNp      String?
+  category      String? // legacy free-text label
+  categoryId    String? // Batch 02 structured category
+  explanation   String?
+  points        Int          @default(10)
+  // legacy single-media fields (kept for Batch 01 seeds)
+  mediaKind     String       @default("none") // none|image|audio|video
+  mediaUrl      String?
+  mediaCaption  String?
+  options       String? // JSON array of MCQ options (Quick Fire)
+  correctIndex  Int? // private correct key (Quick Fire)
+  // Batch 02: text | image | audio | video | mixed
+  format        String       @default("text")
+  // draft | published | retired
+  status        String       @default("draft")
+  // immutable revision counter for safe correction later
+  revision      Int          @default(0)
+  // JSON: accepted alternate answers/terms (private), difficulty, replay
+  // policy, timer trigger, per-question overrides (only where rules permit)
+  meta          String       @default("{}")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  module        ModuleRun    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  round         RoundConfig? @relation(fields: [roundId], references: [id], onDelete: SetNull)
+  categoryRef   Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  media         QuestionMedia[]
+  turnRefs      NormalTurn[] @relation("TurnQuestion")
+  attemptRefs   NormalAttempt[] @relation("AttemptQuestion")
+  quickResponses QuickResponse[] @relation("QuickResponseQuestion")
+  @@index([moduleId, order])
+  @@index([roundId])
+}
+
+// ---------------------------------------------------------------- audit & receipts
+
+model AuditLog {
+  id            String       @id @default(cuid())
+  competitionId String?
+  actorUserId   String?
+  action        String // command name / security event
+  entity        String? // e.g. DeviceLease:xyz
+  detail        String       @default("{}") // JSON, no secrets
+  ok            Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  competition   Competition? @relation(fields: [competitionId], references: [id], onDelete: SetNull)
+  actor         User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  @@index([competitionId, createdAt])
+}
+
+// ---------------------------------------------------------------- Batch 02: rules, rounds, media, engine
+
+// Rule decisions for a competition. Values stay JSON with null/pending until
+// the organizer approves; the source notes below are retained EXACTLY as
+// provided by the team and must never be edited by the app.
+model Ruleset {
+  id            String       @id @default(cuid())
+  competitionId String       @unique
+  // draft | validated | approved | locked — the AGGREGATE start-gate status
+  // (approved = BOTH books confirmed; locked = the running event froze them)
+  status        String       @default("draft")
+  // 2026-12-02: per-book confirm states — the Normal rulebook and the Rapid
+  // rulebook each carry their own Confirm button (yellow → green "Confirmed")
+  normalStatus  String       @default("draft") // draft | confirmed
+  quickStatus   String       @default("draft") // draft | confirmed
+  // JSON of decision values; unknown = null. Never auto-filled by import.
+  values        String       @default("{}")
+  // immutable provenance: the team's original notes, kept verbatim
+  sourceNotes   String       @default("[]") // JSON array of strings
+  // Batch 07: selected rule pack id (standard-normal, quickfire, ...) — see
+  // src/lib/server/rule-packs.ts. Effective values still live in `values`;
+  // the pack records where they came from and lets the editor re-apply.
+  packId        String?
+  approvedById  String?
+  approvedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+}
+
+// a category/section inside a competition's question bank (shared Normal/Quick)
+model Category {
+  id            String       @id @default(cuid())
+  competitionId String
+  // stable logical id used by question packs, e.g. "science"
+  logicalId     String
+  name          String
+  nameNp        String?
+  createdAt     DateTime     @default(now())
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  questions     Question[]
+  roundLinks    RoundCategory[]
+  @@unique([competitionId, logicalId])
+}
+
+// uploaded media, stored on the application's own storage dir (NOT public/,
+// NOT the upload mount); served only through the scoped media route
+model MediaAsset {
+  id            String       @id @default(cuid())
+  competitionId String
+  uploaderId    String?
+  // image | audio | video
+  kind          String
+  // safe random storage key, e.g. a1b2c3d4e5.png — no user-controlled names
+  storageKey    String       @unique
+  originalName  String? // sanitized, kept for host reference only
+  mimeType      String
+  sizeBytes     Int
+  durationSec   Float?
+  sha256        String
+  createdAt     DateTime     @default(now())
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  uploader      User?        @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  questionMedia QuestionMedia[]
+  @@index([competitionId, kind])
+}
+
+// join: which media belongs to which question, with ordering + caption
+model QuestionMedia {
+  id         String      @id @default(cuid())
+  questionId String
+  mediaId    String
+  ord        Int         @default(0)
+  caption    String? // neutral caption, never the answer
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  media      MediaAsset  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  @@index([questionId, ord])
+}
+
+// a reusable round template inside the Normal module
+model RoundConfig {
+  id            String       @id @default(cuid())
+  competitionId String
+  moduleId      String
+  // stable logical id for packs, e.g. "round-01"
+  logicalId     String
+  title         String
+  titleNp       String?
+  // direct | passing | category_choice | concealed_number | image | audio |
+  // video | mixed | clue | custom | tie_break (selection/input stay independent)
+  type          String       @default("direct")
+  ord           Int          @default(0)
+  enabled       Boolean      @default(true)
+  // host_assigned | random | team_selected (baseline: team_selected)
+  selectionMode String       @default("team_selected")
+  // fixed_order | rotation | manual (answer turn order)
+  turnOrder     String       @default("rotation")
+  // JSON: pass policy, score/time policy refs, media policy, reveal policy,
+  // maxPasses, gamble risk/penalty only when approved
+  config        String       @default("{}")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  module        ModuleRun    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  categoryLinks RoundCategory[]
+  turns         NormalTurn[]
+  questions     Question[]
+  @@unique([moduleId, logicalId])
+  @@index([moduleId, ord])
+}
+
+// rounds may scope which categories they draw from
+model RoundCategory {
+  roundId    String
+  categoryId String
+  round      RoundConfig @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  category   Category   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  @@id([roundId, categoryId])
+}
+
+// one turn of Normal play: school selection -> question selection ->
+// publish -> attempts (original + passes) -> reveal
+model NormalTurn {
+  id            String       @id @default(cuid())
+  competitionId String
+  moduleId      String
+  roundId       String?
+  // TURN_PREP | SELECTION_OPEN | SELECTED | PUBLISHED | ANSWERING |
+  // ADJUDICATION | PASS_PENDING | CLOSED | REVEALED
+  state         String       @default("TURN_PREP")
+  // the school that owns this regular turn (rotation preserved across passes)
+  ownerSchoolId String?
+  // school currently answering (owner or a pass recipient)
+  activeSchoolId String?
+  questionId    String?
+  // concealed tile number when the round uses numbered selection
+  tileNumber    Int?
+  // selection deadline when SELECTION_OPEN with a timeout policy
+  selectionDeadline DateTime?
+  // authoritative server deadline for the current attempt's timer
+  answerDeadline DateTime?
+  // Session 2: per-turn timer pause — when set, the countdown is frozen at
+  // pausedRemainingMs (remaining time preserved across pause/resume)
+  pausedRemainingMs Int?
+  pausedAt      DateTime?
+  // Session 2: host must mark media as shown before the timer may start
+  // (timerStart=after_media or host_manual; guards media playback time)
+  mediaReady    Boolean      @default(false)
+  // 2026-12-02: the active school's "start answering" trigger — the desk
+  // mic moment. The host's verdict buttons stay locked until the active
+  // school has taken the mic; reset on every pass so each new school
+  // triggers again.
+  answerTriggeredAt DateTime?
+  // pass ordinal on the current question (0 = direct attempt)
+  passOrdinal   Int          @default(0)
+  // the regular rotation index this turn occupies
+  turnIndex     Int          @default(0)
+  // host pause of the whole module affects deadline math via pausedAt
+  startedAt     DateTime?
+  closedAt      DateTime?
+  revealedAt    DateTime?
+  voidReason    String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  module        ModuleRun    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  round         RoundConfig? @relation(fields: [roundId], references: [id], onDelete: SetNull)
+  question      Question?    @relation("TurnQuestion", fields: [questionId], references: [id], onDelete: SetNull)
+  attempts      NormalAttempt[]
+  @@index([moduleId, turnIndex])
+}
+
+// one answering attempt on a turn's question (original or a pass)
+model NormalAttempt {
+  id            String       @id @default(cuid())
+  turnId        String
+  questionId    String? // denormalized from turn for ledger safety
+  ordinal       Int          @default(0) // 0 = direct, 1..n = pass recipients
+  schoolId      String
+  // answering | passed | correct | incorrect | timeout | void
+  outcome       String       @default("answering")
+  // points awarded/penalized for THIS attempt (signed; negatives allowed)
+  pointsDelta   Int          @default(0)
+  secondsGiven  Int          @default(0)
+  deadline      DateTime?
+  // host verdict note; judge recommendation recorded separately
+  hostNote      String?
+  judgeRecommendation String?
+  decidedAt     DateTime?
+  createdAt     DateTime     @default(now())
+  turn          NormalTurn   @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  school        School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  question      Question?    @relation("AttemptQuestion", fields: [questionId], references: [id], onDelete: SetNull)
+  scoreFacts    ScoreFact[]
+  @@unique([turnId, ordinal])
+  @@index([schoolId])
+}
+
+// immutable score facts (ledger): append-only, corrections append reversals
+model ScoreFact {
+  id            String       @id @default(cuid())
+  competitionId String
+  schoolId      String
+  attemptId     String?
+  // award | penalty | pass_transfer | correction_reversal | correction_replacement
+  kind          String
+  points        Int // signed
+  reason        String?
+  reversedById  String?
+  createdAt     DateTime     @default(now())
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  school        School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  attempt       NormalAttempt? @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  @@index([competitionId, schoolId])
+}
+
+// idempotency + acknowledgement receipts for every mutating command
+model CommandReceipt {
+  id            String       @id @default(cuid())
+  competitionId String
+  actorUserId   String
+  command       String
+  requestId     String
+  payloadHash   String
+  result        String       @default("{}") // JSON result echoed to duplicates
+  createdAt     DateTime     @default(now())
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  actor         User         @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+  @@unique([competitionId, requestId])
+}
+
+// per-school device acknowledgement of a state revision (Launch Center)
+model DeviceAck {
+  id            String       @id @default(cuid())
+  competitionId String
+  schoolId      String
+  ackedRevision Int          @default(0)
+  lastSeenAt    DateTime     @default(now())
+  competition   Competition  @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  school        School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  @@unique([competitionId, schoolId])
+}
+
+// ---------------------------------------------------------------- Batch 03: access codes & device registry
+
+// A single-use enrollment code issued by host/owner for a school slot or the
+// judge slot of an event. Stored as an HMAC digest (server secret) for lookup;
+// codePlain keeps a readable copy so the host can project the code sheet on
+// the /access-codes big screen (local-LAN event tool: the sheet is shown to
+// participants anyway — that is how they join).
+model AccessCode {
+  id            String       @id @default(cuid())
+  competitionId String
+  // SCHOOL | JUDGE
+  role          String       @default("SCHOOL")
+  schoolId      String?      // null = generic pool code; school is created on redeem
+  // keyed digest of the code; unique among redeemable codes per event
+  codeHmac      String
+  // readable copy for the host's big-screen code sheet (/access-codes)
+  codePlain     String?
+  // issued | redeemed | revoked | expired
+  status        String       @default("issued")
+  issuedById    String?
+  redeemedAt    DateTime?
+  redeemedByLeaseId String? @unique // lease that consumed this code
+  // enrollment window (code validity); event access end governs sessions
+  expiresAt     DateTime?
+  createdAt     DateTime     @default(now())
+  competition   Competition  @relation("AccessCodeEvent", fields: [competitionId], references: [id], onDelete: Cascade)
+  issuer        User?        @relation("AccessCodeIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  lease         DeviceLease? @relation("AccessCodeLease", fields: [redeemedByLeaseId], references: [id], onDelete: SetNull)
+  school        School?      @relation("AccessCodeSchool", fields: [schoolId], references: [id], onDelete: Cascade)
+  @@unique([competitionId, codeHmac])
+  @@index([competitionId, status])
+}
+
+// One active device lease per school/judge slot; browser-session bound.
+// Extends the Batch 01 DeviceLease: adds the event-scoped display name the
+// participant submitted, registry metadata, focus telemetry and access expiry.
+model DeviceRegistry {
+  id            String       @id @default(cuid())
+  competitionId String
+  // SCHOOL | JUDGE
+  role          String
+  schoolId      String?      // null for judge
+  // display name submitted at redemption (host can edit/resolve duplicates)
+  displayName   String
+  // server-observed IP (x-forwarded-for first hop; proxy-limited in GLM env)
+  lastIp        String?
+  userAgent     String?
+  // masked code reference, e.g. "4***7" — full code never stored here
+  codeMask      String?
+  // waiting | approved | revoked
+  approval      String       @default("waiting")
+  joinedAt      DateTime     @default(now())
+  lastSeenAt    DateTime     @default(now())
+  // access expiry (event access end or explicit revocation)
+  accessExpiresAt DateTime?
+  // best-effort focus telemetry (compact counters + last event)
+  focusLostCount   Int        @default(0)
+  focusLastEvent   String?    // JSON {type, at}
+  focusLastSeen    DateTime?
+  competition   Competition  @relation("RegistryEvent", fields: [competitionId], references: [id], onDelete: Cascade)
+  school        School?      @relation("DeviceRegistrySchool", fields: [schoolId], references: [id], onDelete: Cascade)
+  lease         DeviceLease? @relation("RegistryLease", fields: [leaseId], references: [id], onDelete: Cascade)
+  leaseId       String?      @unique
+  @@unique([competitionId, role, schoolId])
+  @@index([competitionId, approval])
+}
+
+// ---------------------------------------------------------------- Batch 03: Quick Fire engine
+
+// One Quick Fire run per event (initial design). At host start the question
+// set is locked (immutable revision ids) and the approved rule version is
+// recorded for the whole run.
+model QuickRun {
+  id            String       @id @default(cuid())
+  competitionId String
+  moduleId      String
+  // pending | active | finished | aborted
+  state         String       @default("pending")
+  // locked question ids in canonical order (JSON array) — immutable
+  questionSet   String       @default("[]")
+  questionCount Int          @default(0)
+  // rule/key version snapshot for this run (JSON)
+  ruleVersion   String       @default("{}")
+  // strict cutoff label (rehearsal) or approved grace config
+  cutoffPolicy  String       @default("{}")
+  durationSec   Int          @default(120)
+  startedAt     DateTime?
+  deadline      DateTime?
+  finishedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  competition   Competition  @relation("QuickRunEvent", fields: [competitionId], references: [id], onDelete: Cascade)
+  module        ModuleRun    @relation("QuickRunModule", fields: [moduleId], references: [id], onDelete: Cascade)
+  assignments   QuickAssignment[]
+  responses     QuickResponse[]
+  @@index([competitionId, state])
+}
+
+// Per-school assignment: immutable shuffled permutation + current index.
+// (runId, schoolId) unique — one assignment per school per run.
+model QuickAssignment {
+  id            String       @id @default(cuid())
+  runId         String
+  schoolId      String
+  // JSON array of question ids in THIS school's shuffled order (immutable)
+  permutation   String
+  // current index into permutation (how many committed)
+  currentIndex  Int          @default(0)
+  // persisted option order per question if option shuffling enabled
+  optionOrders  String       @default("{}") // JSON {questionId: [optionId,...]}
+  // waiting | active | finished | disconnected
+  state         String       @default("waiting")
+  assignmentVersion Int      @default(1)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  run           QuickRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  school        School       @relation("QuickAssignmentSchool", fields: [schoolId], references: [id], onDelete: Cascade)
+  @@unique([runId, schoolId])
+  @@index([schoolId])
+}
+
+// One committed answer or pass per (run, school, question).
+model QuickResponse {
+  id            String       @id @default(cuid())
+  runId         String
+  schoolId      String
+  questionId    String
+  // chosen stable option id, or null for an explicit pass
+  optionId      String?
+  // answer | pass
+  kind          String
+  // server receipt time at ingress (authoritative)
+  receivedAt    DateTime     @default(now())
+  // whether it arrived before the deadline (validated server-side)
+  onTime        Boolean      @default(true)
+  // requestId for idempotency (replays return the original receipt)
+  requestId     String
+  createdAt     DateTime     @default(now())
+  run           QuickRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  school        School       @relation("QuickResponseSchool", fields: [schoolId], references: [id], onDelete: Cascade)
+  question      Question     @relation("QuickResponseQuestion", fields: [questionId], references: [id], onDelete: Cascade)
+  @@unique([runId, schoolId, questionId])
+  @@unique([runId, requestId])
+}
+
+// A deliberate, versioned release of results (interim or final).
+model ResultRelease {
+  id            String       @id @default(cuid())
+  competitionId String
+  revision      Int
+  releasedById  String?
+  note          String?
+  // JSON snapshot of the released rows (immutable once created)
+  snapshot      String
+  releasedAt    DateTime     @default(now())
+  competition   Competition  @relation("ResultReleaseEvent", fields: [competitionId], references: [id], onDelete: Cascade)
+  releasedBy    User?        @relation("ResultReleaseBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  @@unique([competitionId, revision])
+}
+
+// ---------------------------------------------------------------- site content
+
+// Editable public-site content (admin-managed): hero headline, welcome
+// message, advertisement line, footer line. One row per key; values are
+// JSON so each key can carry bilingual copy {en, ne} or richer payloads.
+model SiteSetting {
+  key        String   @id // e.g. hero.title, hero.sub, welcome.msg, ad.line, footer.line
+  value      String   @default("{}") // JSON value
+  updatedBy  String?
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- Session 2

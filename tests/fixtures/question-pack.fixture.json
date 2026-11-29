@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "packId": "qa-fixture-minimal",
+  "title": "QA Fixture — Minimal Bilingual Pack",
+  "categories": [
+    { "id": "qa-general", "name": { "en": "QA General", "ne": "क्यूए सामान्य" } },
+    { "id": "qa-nepal", "name": { "en": "Nepal Basics", "ne": "नेपाल आधारभूत" } }
+  ],
+  "assets": [],
+  "questions": [
+    {
+      "id": "qa-n-001",
+      "module": "NORMAL",
+      "format": "text",
+      "category": "qa-general",
+      "prompt": { "en": "What is the capital of Nepal?", "ne": "नेपालको राजधानी कुन हो?" },
+      "answer": { "text": "Kathmandu", "alternatives": ["काठमाडौं"], "notes": { "en": "Largest city in Nepal.", "ne": "नेपालको सबैभन्दा ठूलो सहर।" } },
+      "options": [],
+      "correctOptionId": null,
+      "points": 10
+    },
+    {
+      "id": "qa-n-002",
+      "module": "NORMAL",
+      "format": "text",
+      "category": "qa-nepal",
+      "prompt": { "en": "Which is the longest river flowing entirely within Nepal?", "ne": "नेपालभित्रै बहने सबैभन्दा लामो नदी कुन हो?" },
+      "answer": { "text": "Rapti (West Rapti)", "alternatives": ["राप्ती"], "notes": null },
+      "options": [],
+      "correctOptionId": null,
+      "points": 10
+    },
+    {
+      "id": "qa-q-001",
+      "module": "QUICK",
+      "format": "text",
+      "category": "qa-general",
+      "prompt": { "en": "How many districts does Nepal have?", "ne": "नेपालमा कति जिल्ला छन्?" },
+      "answer": { "text": "77", "alternatives": [], "notes": null },
+      "options": [
+        { "id": "a", "text": { "en": "75", "ne": "७५" } },
+        { "id": "b", "text": { "en": "77", "ne": "७७" } },
+        { "id": "c", "text": { "en": "14", "ne": "१४" } }
+      ],
+      "correctOptionId": "b",
+      "points": 10
+    },
+    {
+      "id": "qa-q-002",
+      "module": "QUICK",
+      "format": "text",
+      "category": "qa-nepal",
+      "prompt": { "en": "Sagarmatha is known in English as …", "ne": "सगरमाथालाई अङ्ग्रेजीमा भनिन्छ …" },
+      "answer": { "text": "Mount Everest", "alternatives": ["Everest"], "notes": null },
+      "options": [
+        { "id": "a", "text": { "en": "Kanchenjunga", "ne": "कञ्चनजङ्घा" } },
+        { "id": "b", "text": { "en": "Annapurna", "ne": "अन्नपूर्ण" } },
+        { "id": "c", "text": { "en": "Mount Everest", "ne": "सगरमाथा (एभरेस्ट)" } }
+      ],
+      "correctOptionId": "c",
+      "points": 10
+    }
+  ]
+}

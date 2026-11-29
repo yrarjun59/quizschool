@@ -1,0 +1,1937 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuizSchool Docs — Interactive Developer Intelligence &amp; System Architecture Walkthrough</title>
+<meta name="description" content="A cinematic, interactive developer guide to the QuizSchool LAN quiz system: architecture playback, action-to-execution explorer, source mapping, failure catalog and onboarding — grounded in the actual codebase.">
+<style>
+/* ================================================================
+   QuizSchool Docs — single-file interactive developer guide.
+   Visual identity derived from the app's own tokens (globals.css):
+   paper #f7f4eb · ink #142433 · leaf #32734a · gold #f4b544 ·
+   crimson flag #c8102e · ivory cards. No external assets.
+   ================================================================ */
+:root{
+  --paper:#f7f4eb; --paper-2:#f1ecdd; --ink:#142433; --ink-2:#3d4d5e;
+  --ink-3:#6b7889; --leaf:#32734a; --leaf-2:#e5eedc; --leaf-3:#bfd8c2;
+  --gold:#f4b544; --gold-2:#8a6a1f; --gold-3:#fdf3dc;
+  --crimson:#c8102e; --crimson-2:#fbe9ec;
+  --ivory:#fffdf7; --line:#e3dccb; --line-2:#d3cab1;
+  --navy:#1f3a5f; /* the one sanctioned blue (flag navy) */
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --serif:ui-serif,Georgia,Cambria,"Times New Roman",serif;
+  --shadow:0 1px 2px rgba(20,36,51,.06),0 8px 24px rgba(20,36,51,.07);
+  --shadow-lg:0 2px 6px rgba(20,36,51,.08),0 18px 44px rgba(20,36,51,.12);
+  --r:14px; --r-sm:10px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+::selection{background:var(--gold);color:var(--ink)}
+a{color:var(--leaf);text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3,h4{font-family:var(--serif);letter-spacing:-.01em;margin:0}
+code,kbd,pre{font-family:var(--mono);font-size:.86em}
+kbd{border:1px solid var(--line-2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;background:var(--ivory);color:var(--ink-2)}
+.skip{position:absolute;left:-9999px;top:0;background:var(--ink);color:var(--ivory);padding:10px 16px;border-radius:0 0 10px 0;z-index:999}
+.skip:focus{left:0}
+button{font-family:inherit;font-size:inherit;cursor:pointer}
+.qs-wrap-anywhere{overflow-wrap:anywhere}
+
+/* ---------------- top bar ---------------- */
+.topbar{position:sticky;top:0;z-index:60;background:rgba(247,244,235,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(20,36,51,.03)}
+.topbar-in{max-width:1500px;margin:0 auto;padding:10px 18px 0}
+.tb-row1{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-mark{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font-family:var(--serif);font-weight:700;font-size:17px;color:var(--ivory);background:conic-gradient(from 210deg,#c8102e55,#f4b54499,#32734a66),var(--ink);border:2px solid var(--ink)}
+.brand h1{font-size:17px;line-height:1.1;white-space:nowrap}
+.brand h1 b{color:var(--leaf);font-weight:700}
+.brand .sub{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);font-family:var(--sans);font-weight:700}
+.integrity{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--ivory);border-radius:999px;padding:4px 12px;font-size:10.5px;font-weight:700;color:var(--ink-2);letter-spacing:.02em}
+.integrity .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px rgba(244,181,68,.25)}
+.tb-search{position:relative;margin-left:auto;min-width:210px;flex:0 1 340px}
+.tb-search input{width:100%;height:36px;border:1px solid var(--line-2);border-radius:999px;background:var(--ivory);padding:0 38px 0 34px;font-size:13.5px;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+.tb-search input:focus{border-color:var(--leaf);box-shadow:0 0 0 3px rgba(50,115,74,.15)}
+.tb-search .s-ico{position:absolute;left:11px;top:9px;color:var(--ink-3)}
+.tb-search .s-kbd{position:absolute;right:10px;top:7px;font-size:10px;color:var(--ink-3)}
+.s-results{position:absolute;top:42px;left:0;right:0;max-height:420px;overflow:auto;background:var(--ivory);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--shadow-lg);display:none;z-index:70}
+.s-results.open{display:block}
+.s-group{padding:7px 12px 3px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+.s-item{display:flex;align-items:baseline;gap:8px;width:100%;text-align:left;background:none;border:0;padding:7px 12px;font-size:13px;color:var(--ink)}
+.s-item:hover,.s-item.sel{background:var(--leaf-2)}
+.s-item .where{margin-left:auto;font-size:10px;color:var(--ink-3);font-family:var(--mono);white-space:nowrap}
+.s-empty{padding:12px;font-size:12.5px;color:var(--ink-3)}
+
+/* mode tabs */
+.modes{display:flex;gap:4px;overflow-x:auto;padding:8px 0 0;scrollbar-width:thin}
+.mtab{flex:none;display:inline-flex;align-items:center;gap:7px;border:1px solid transparent;border-bottom:0;border-radius:12px 12px 0 0;padding:8px 14px 9px;font-size:12.5px;font-weight:700;color:var(--ink-2);background:transparent;letter-spacing:.02em;transition:background .15s,color .15s}
+.mtab:hover{background:var(--paper-2);color:var(--ink)}
+.mtab.on{background:var(--ivory);color:var(--ink);border-color:var(--line);box-shadow:0 -2px 0 var(--leaf) inset}
+.mtab .n{font-family:var(--mono);font-size:10px;color:var(--gold-2);background:var(--gold-3);border-radius:6px;padding:1px 6px}
+.mtab.on .n{color:var(--leaf);background:var(--leaf-2)}
+
+/* ---------------- layout ---------------- */
+main{max-width:1500px;margin:0 auto;padding:22px 18px 60px}
+.mode{display:none}
+.mode.on{display:block;animation:fadein .25s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.mode-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 18px;margin:6px 0 14px}
+.mode-head h2{font-size:26px}
+.mode-head p{margin:0;max-width:760px;color:var(--ink-2);font-size:13.5px}
+.mode-head .spacer{flex:1}
+.card{background:var(--ivory);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.pad{padding:18px 20px}
+.hint{font-size:12px;color:var(--ink-3)}
+.chiprow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line-2);background:var(--ivory);color:var(--ink-2);border-radius:999px;padding:3.5px 11px;font-size:11.5px;font-weight:700;transition:all .13s}
+.chip:hover{border-color:var(--leaf);color:var(--leaf)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:var(--ivory)}
+.chip .c-n{font-family:var(--mono);font-size:10px;opacity:.75}
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:7px;padding:1.5px 8px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-family:var(--sans)}
+.b-ok{background:var(--leaf-2);color:var(--leaf)}
+.b-warn{background:var(--gold-3);color:var(--gold-2)}
+.b-bad{background:var(--crimson-2);color:var(--crimson)}
+.b-info{background:#e8eef5;color:var(--navy)}
+.b-mut{background:var(--paper-2);color:var(--ink-3)}
+.b-sim{background:repeating-linear-gradient(45deg,#fdf3dc,#fdf3dc 5px,#f7ead0 5px,#f7ead0 10px);color:var(--gold-2)}
+.codechip{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10.5px;background:var(--paper-2);border:1px solid var(--line);border-radius:6px;padding:1px 7px;color:var(--ink-2)}
+.codechip:hover{border-color:var(--leaf);color:var(--leaf);text-decoration:none}
+.flash{animation:flashhl 2.2s ease}
+@keyframes flashhl{0%,60%{box-shadow:0 0 0 4px rgba(244,181,68,.55)}100%{box-shadow:var(--shadow)}}
+
+/* ================================================================
+   CINEMATIC + ARCHITECTURE — the shared stage
+   ================================================================ */
+.cine-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--ivory);color:var(--ink);padding:8px 15px;font-size:13px;font-weight:700;transition:all .13s}
+.btn:hover{border-color:var(--ink);transform:translateY(-1px)}
+.btn.primary{background:var(--ink);color:var(--ivory);border-color:var(--ink)}
+.btn.primary:hover{background:#000}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.btn.gold:hover{filter:brightness(1.05)}
+.btn.sm{padding:5px 11px;font-size:12px}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.speedgrp{display:inline-flex;overflow:hidden;border:1px solid var(--line-2);border-radius:var(--r-sm)}
+.speedgrp button{border:0;background:var(--ivory);color:var(--ink-2);padding:7px 11px;font-size:12px;font-weight:800;font-family:var(--mono)}
+.speedgrp button.on{background:var(--ink);color:var(--ivory)}
+.stage-viewport{position:relative;border-radius:var(--r);border:1px solid var(--line);background:
+  radial-gradient(1200px 600px at 20% -10%,#fffef9,transparent),
+  linear-gradient(180deg,#fbf8ef,#f4efdf);overflow:hidden;box-shadow:var(--shadow-lg);height:clamp(420px,62vh,700px);touch-action:pan-x pan-y}
+.stage{position:absolute;top:0;left:0;width:1760px;height:1080px;transform-origin:0 0;transition:transform 1.05s cubic-bezier(.22,.75,.2,1)}
+.stage.free{transition:transform .45s cubic-bezier(.22,.75,.2,1)}
+.stage-svg{position:absolute;inset:0;width:1760px;height:1080px}
+.edge{fill:none;stroke-width:2.2;opacity:.5;transition:opacity .2s,stroke-width .2s}
+.edge.k-http{stroke:#8494a6;stroke-dasharray:none}
+.edge.k-call{stroke:#32734a}
+.edge.k-db{stroke:#b98a2f}
+.edge.k-poll{stroke:#c8102e;stroke-dasharray:7 6}
+.edge.k-client{stroke:#b4632a;stroke-dasharray:2 5}
+.edge.k-file{stroke:#b4632a}
+.edge.hl{opacity:1;stroke-width:3.6}
+.edge.dim{opacity:.1}
+.node{position:absolute;border-radius:12px;border:1.5px solid var(--line-2);background:var(--ivory);box-shadow:var(--shadow);padding:9px 11px;transition:box-shadow .18s,border-color .18s,opacity .25s,transform .18s;cursor:default}
+.node .nt{font-size:12.5px;font-weight:800;color:var(--ink);line-height:1.2;display:flex;align-items:center;gap:6px}
+.node .nt .ico{flex:none;width:15px;height:15px;border-radius:4px;display:grid;place-items:center;font-size:9px;font-weight:900;color:var(--ivory)}
+.node .ns{font-size:10px;color:var(--ink-3);margin-top:3px;line-height:1.35;font-family:var(--mono)}
+.node.L-surface{background:#fffdf6;border-color:#d8cfae}
+.node.L-surface .nt .ico{background:var(--navy)}
+.node.L-client .nt .ico{background:#b4632a}
+.node.L-edge{background:#142433;border-color:#0b141d;color:#e9eef4}
+.node.L-edge .nt{color:#fff}
+.node.L-edge .ns{color:#9fb0c2}
+.node.L-api{border-color:#a9bcc9}
+.node.L-api .nt .ico{background:#41627e}
+.node.L-engine{border-color:var(--leaf-3)}
+.node.L-engine .nt .ico{background:var(--leaf)}
+.node.L-data{border-color:#e0c98f;background:#fffaf0}
+.node.L-data .nt .ico{background:var(--gold-2)}
+.node.L-side{border-color:#dcb9bd;background:#fffafc}
+.node.L-side .nt .ico{background:var(--crimson)}
+.node.focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(244,181,68,.35),var(--shadow-lg)}
+.node.hl{border-color:var(--leaf)}
+.node.dim{opacity:.18}
+.node.clickable{cursor:pointer}
+.node.clickable:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.pkt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--crimson);box-shadow:0 0 0 3px rgba(200,16,46,.22),0 1px 4px rgba(0,0,0,.3);z-index:30;pointer-events:none;transform:translate(-50%,-50%);transition:none}
+.pkt.p-gold{background:#b98a2f;box-shadow:0 0 0 3px rgba(185,138,47,.25)}
+.pkt.p-leaf{background:var(--leaf);box-shadow:0 0 0 3px rgba(50,115,74,.25)}
+.pkt.p-ink{background:var(--ink);box-shadow:0 0 0 3px rgba(20,36,51,.18)}
+.pkt .plabel{position:absolute;left:14px;top:-7px;white-space:nowrap;font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--ink-2);background:rgba(255,253,247,.92);border:1px solid var(--line);border-radius:5px;padding:1px 6px;opacity:0;transition:opacity .3s}
+.pkt.labeled .plabel{opacity:1}
+.stage-badge{position:absolute;right:12px;top:10px;z-index:40;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--ink-2);background:rgba(255,253,247,.9);border:1px solid var(--line);border-radius:999px;padding:3px 10px;pointer-events:none}
+.cine-cap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:980px){.cine-cap{grid-template-columns:1fr}}
+.cap-main{padding:16px 18px}
+.cap-k{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--ivory);background:var(--ink);border-radius:7px 7px 0 0;padding:3px 11px}
+.cap-t{background:rgba(20,36,51,.04);border:1px solid var(--line);border-top:0;border-radius:0 11px 11px 11px;padding:12px 15px;font-size:15.5px;line-height:1.55}
+.cap-t b{color:var(--gold-2)}
+.cap-facts{list-style:none;margin:0;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.cap-facts li{display:flex;gap:8px;font-size:12px;color:var(--ink-2);line-height:1.45}
+.cap-facts li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--leaf);margin-top:6px}
+.cap-facts code{font-size:10.5px;background:var(--paper-2);padding:0 4px;border-radius:4px}
+.shotbar{display:flex;gap:5px;flex-wrap:wrap;margin-top:12px}
+.shotch{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--ivory);border-radius:9px;padding:5px 9px;font-size:10.5px;font-weight:700;color:var(--ink-2);max-width:190px;transition:all .13s}
+.shotch:hover{border-color:var(--gold);color:var(--ink)}
+.shotch.on{background:var(--gold);border-color:var(--gold);color:var(--ink);box-shadow:0 0 0 3px rgba(244,181,68,.25)}
+.shotch.done{border-color:var(--leaf-3);background:var(--leaf-2);color:var(--leaf)}
+.shotch .n{font-family:var(--mono);font-size:9px;opacity:.7}
+.progress{height:5px;border-radius:999px;background:var(--paper-2);overflow:hidden;margin-top:12px;border:1px solid var(--line)}
+.progress i{display:block;height:100%;background:linear-gradient(90deg,var(--leaf),var(--gold));border-radius:999px;transition:width .3s linear}
+
+/* architecture side panel */
+.arch-grid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}
+@media(max-width:1100px){.arch-grid{grid-template-columns:1fr}}
+.arch-panel{position:sticky;top:132px;max-height:calc(100vh - 150px);overflow:auto}
+.ap-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;font-family:var(--serif)}
+.ap-body{font-size:12.5px;color:var(--ink-2);line-height:1.55}
+.ap-sec{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line-2)}
+.ap-sec h4{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);font-family:var(--sans);margin-bottom:6px}
+.ap-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.ap-list li{font-family:var(--mono);font-size:10.5px;color:var(--ink-2);word-break:break-all}
+.ap-list li::before{content:"→ ";color:var(--gold-2)}
+
+/* ================================================================
+   EXECUTION explorer
+   ================================================================ */
+.exec-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:1000px){.exec-grid{grid-template-columns:1fr}}
+.flow-list{position:sticky;top:132px;max-height:calc(100vh - 150px);overflow:auto}
+.flow-cat{padding:9px 14px 3px;font-size:10px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-3)}
+.flow-item{display:flex;width:100%;text-align:left;gap:8px;background:none;border:0;border-left:3px solid transparent;padding:7px 14px;font-size:13px;color:var(--ink-2);line-height:1.35}
+.flow-item:hover{background:var(--paper-2);color:var(--ink)}
+.flow-item.on{background:var(--ivory);border-left-color:var(--leaf);color:var(--ink);font-weight:700;box-shadow:var(--shadow)}
+.flow-item .fi-n{font-family:var(--mono);font-size:9.5px;color:var(--gold-2);flex:none;margin-top:2px}
+.seq-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+.seq-head h3{font-size:19px}
+.seq-head .who{font-size:11px;color:var(--ink-3);font-family:var(--mono)}
+.seq-ctrls{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.lanes{display:grid;grid-template-columns:repeat(6,minmax(90px,1fr));gap:6px;margin:6px 0 14px}
+@media(max-width:820px){.lanes{grid-template-columns:repeat(3,1fr)}}
+.lane{border-radius:9px;padding:6px 8px;text-align:center;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ivory)}
+.lane.l-user{background:#b4632a}.lane.l-client{background:var(--navy)}.lane.l-api{background:#41627e}
+.lane.l-eng{background:var(--leaf)}.lane.l-db{background:var(--gold-2)}.lane.l-side{background:var(--crimson)}
+.seq{position:relative;padding-left:26px}
+.seq::before{content:"";position:absolute;left:9px;top:6px;bottom:6px;width:2px;background:linear-gradient(180deg,var(--line-2),var(--line))}
+.step{position:relative;margin:0 0 10px;opacity:0;transform:translateY(10px);transition:opacity .45s ease,transform .45s ease}
+.step.shown{opacity:1;transform:none}
+.step .actor{position:absolute;left:-26px;top:10px;width:20px;height:20px;border-radius:7px;display:grid;place-items:center;color:var(--ivory);font-size:9px;font-weight:900;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.step.a-user .actor{background:#b4632a}.step.a-client .actor{background:var(--navy)}.step.a-api .actor{background:#41627e}
+.step.a-eng .actor{background:var(--leaf)}.step.a-db .actor{background:var(--gold-2)}.step.a-side .actor{background:var(--crimson)}
+.step-card{border:1px solid var(--line);border-radius:12px;background:var(--ivory);box-shadow:var(--shadow);overflow:hidden}
+.step-card .sc-top{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 13px 0}
+.sc-kind{font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.sc-title{width:100%;font-size:14.5px;font-weight:700;font-family:var(--serif);padding:0 13px}
+.sc-body{padding:7px 13px 11px;font-size:12.8px;color:var(--ink-2);line-height:1.55}
+.sc-body code{background:var(--paper-2);padding:0 4px;border-radius:4px;font-size:11px}
+.sc-meta{display:flex;flex-wrap:wrap;gap:5px;padding:0 13px 11px}
+.payload{margin:2px 13px 11px;border:1px solid var(--line-2);border-radius:9px;overflow:hidden}
+.payload summary{cursor:pointer;padding:6px 11px;font-size:11px;font-weight:800;color:var(--navy);background:#eef2f7;list-style:none;display:flex;gap:6px;align-items:center}
+.payload summary::before{content:"▸";transition:transform .15s}
+.payload[open] summary::before{transform:rotate(90deg)}
+.payload pre{margin:0;padding:11px 13px;background:#0f1b28;color:#dce7f2;font-size:11.5px;line-height:1.6;overflow:auto}
+.payload pre .k{color:#f4b544}.payload pre .s{color:#a8d5b0}.payload pre .c{color:#7d8fa3;font-style:italic}
+.branch{margin:0 0 12px;position:relative;opacity:0;transform:translateY(10px);transition:opacity .45s ease,transform .45s ease}
+.branch.shown{opacity:1;transform:none}
+.branch-card{border:1.5px dashed var(--gold);border-radius:12px;background:var(--gold-3);padding:10px 13px}
+.branch-q{font-size:13.5px;font-weight:800;font-family:var(--serif);color:var(--gold-2);margin-bottom:7px;display:flex;gap:7px;align-items:center}
+.branch-opts{display:flex;flex-wrap:wrap;gap:6px}
+.bopt{border:1.5px solid var(--gold);background:var(--ivory);color:var(--gold-2);border-radius:999px;padding:4px 13px;font-size:11.5px;font-weight:800}
+.bopt.on{background:var(--gold);color:var(--ink)}
+.bopt:hover{filter:brightness(1.04)}
+.arm{margin-top:10px;border-left:3px solid var(--gold);padding-left:10px}
+.seq-foot{margin-top:14px;padding:11px 15px;font-size:11.5px;color:var(--ink-3);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* ================================================================
+   SOURCE mode
+   ================================================================ */
+.src-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:1000px){.src-grid{grid-template-columns:1fr}}
+.tree{position:sticky;top:132px;max-height:calc(100vh - 150px);overflow:auto;padding:8px 6px}
+.tree .dir{margin:2px 0}
+.tree .dir>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;font-family:var(--mono);font-size:11.5px;font-weight:800;color:var(--ink)}
+.tree .dir>summary:hover{background:var(--paper-2)}
+.tree .dir>summary::before{content:"▾";color:var(--ink-3);transition:transform .15s}
+.tree .dir:not([open])>summary::before{transform:rotate(-90deg)}
+.tree .f{display:flex;width:100%;text-align:left;background:none;border:0;gap:6px;padding:4.5px 8px 4.5px 22px;border-radius:8px;font-family:var(--mono);font-size:11px;color:var(--ink-2);align-items:baseline}
+.tree .f:hover{background:var(--paper-2);color:var(--ink)}
+.tree .f.on{background:var(--leaf-2);color:var(--leaf);font-weight:700}
+.tree .f .loc{margin-left:auto;font-size:9.5px;color:var(--ink-3)}
+.src-detail .sd-path{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--leaf);word-break:break-all}
+.src-detail .sd-role{font-size:13.5px;color:var(--ink-2);margin:6px 0 0}
+.snippet{margin-top:12px;border-radius:11px;overflow:hidden;border:1px solid #22354a}
+.snippet .sn-h{display:flex;align-items:center;gap:8px;background:#16273a;color:#c8d6e4;padding:7px 13px;font-family:var(--mono);font-size:11px}
+.snippet .sn-h .fn{color:#f4b544;font-weight:700}
+.snippet pre{margin:0;background:#0f1b28;color:#dce7f2;padding:13px 15px;font-size:12px;line-height:1.65;overflow:auto}
+.snippet pre .k{color:#f4b544}.snippet pre .s{color:#a8d5b0}.snippet pre .c{color:#7d8fa3;font-style:italic}.snippet pre .f{color:#8fc1e8}
+
+/* ================================================================
+   FAILURE mode
+   ================================================================ */
+.fail-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.fitem{border:1px solid var(--line);border-radius:12px;background:var(--ivory);overflow:hidden}
+.fitem>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:10px 15px}
+.fitem>summary::-webkit-details-marker{display:none}
+.fitem>summary:hover{background:var(--paper-2)}
+.fitem .fcode{font-family:var(--mono);font-size:12px;font-weight:800;color:var(--crimson);background:var(--crimson-2);border-radius:7px;padding:2px 9px}
+.fitem .fdesc{font-size:13px;color:var(--ink-2);flex:1;min-width:200px}
+.fitem .fwhere{font-family:var(--mono);font-size:10px;color:var(--ink-3)}
+.fitem .fbody{padding:4px 16px 14px;border-top:1px dashed var(--line-2);font-size:12.8px;color:var(--ink-2);line-height:1.6}
+.fitem .fbody b{color:var(--ink)}
+.fkv{display:grid;grid-template-columns:110px 1fr;gap:3px 12px;margin:8px 0}
+.fkv dt{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.fkv dd{margin:0;font-size:12.5px}
+
+/* ================================================================
+   ONBOARDING + COVERAGE
+   ================================================================ */
+.ob-progress{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.ob-bar{flex:1;height:9px;border-radius:999px;background:var(--paper-2);border:1px solid var(--line);overflow:hidden}
+.ob-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--leaf),var(--gold));transition:width .3s}
+.stages{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
+.stagecard h3{font-size:16.5px;display:flex;align-items:center;gap:9px}
+.stagenum{flex:none;width:27px;height:27px;border-radius:50%;background:var(--ink);color:var(--gold);display:grid;place-items:center;font-family:var(--serif);font-size:13px;font-weight:800}
+.task{display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--line)}
+.task:last-child{border-bottom:0}
+.task input[type=checkbox]{margin-top:3px;accent-color:var(--leaf);width:15px;height:15px}
+.task label{font-size:12.8px;color:var(--ink-2);line-height:1.5;cursor:pointer}
+.task.done label{color:var(--ink-3);text-decoration:line-through}
+.task a{font-weight:700}
+.cov-table,.api-table{width:100%;border-collapse:collapse;font-size:12.3px}
+.cov-table th,.api-table th{text-align:left;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);padding:8px 10px;border-bottom:2px solid var(--line-2)}
+.cov-table td,.api-table td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink-2)}
+.cov-table tr:hover td,.api-table tr:hover td{background:var(--paper-2)}
+.mono{font-family:var(--mono);font-size:11px}
+.api-table .m{font-family:var(--mono);font-weight:800;border-radius:6px;padding:1px 7px;font-size:10px;display:inline-block}
+.m.GET{background:var(--leaf-2);color:var(--leaf)}.m.POST{background:var(--gold-3);color:var(--gold-2)}
+.m.PATCH{background:#e8eef5;color:var(--navy)}.m.PUT{background:#efe3f1;color:#7a4b86}.m.DELETE{background:var(--crimson-2);color:var(--crimson)}
+.regen{display:flex;gap:8px;align-items:center;background:#0f1b28;color:#dce7f2;border-radius:10px;padding:9px 13px;margin:6px 0;font-family:var(--mono);font-size:11.5px;overflow:auto}
+.regen code{color:#f4b544}
+.regen .cp{margin-left:auto;flex:none;background:#22354a;border:0;color:#c8d6e4;border-radius:7px;padding:3px 10px;font-size:10.5px;font-family:var(--mono)}
+.regen .cp:hover{background:#31485f}
+details.brief{border:1px dashed var(--line-2);border-radius:12px;background:var(--ivory)}
+details.brief>summary{cursor:pointer;padding:11px 15px;font-weight:800;font-size:13px;list-style:none;display:flex;gap:8px;align-items:center}
+details.brief>summary::before{content:"▸";color:var(--gold-2);transition:transform .15s}
+details.brief[open]>summary::before{transform:rotate(90deg)}
+details.brief .b-in{padding:0 16px 14px;font-size:12.5px;color:var(--ink-2);line-height:1.6}
+
+/* footer */
+footer{border-top:1px solid var(--line);background:var(--ivory)}
+.foot-in{max-width:1500px;margin:0 auto;padding:26px 18px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--ink-3)}
+.foot-in b{color:var(--ink-2)}
+@media (prefers-reduced-motion:reduce){
+  .stage{transition:none}
+  .step,.branch{transition:none}
+  *{animation-duration:.001s !important}
+}
+@media print{.topbar,.cine-controls,.shotbar{display:none}.mode{display:block !important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="tb-row1">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">Q</span>
+        <div>
+          <h1>Quiz<b>School</b> Docs</h1>
+          <span class="sub">Developer intelligence &amp; system architecture</span>
+        </div>
+      </div>
+      <span class="integrity" title="Everything in this guide is derived from the codebase as of 2026-11-28 (Batch 17 state). Animations are illustrative visualizations of statically analyzed paths — not live runtime traces.">
+        <span class="dot" aria-hidden="true"></span> static analysis · illustrative motion · 2026-11-28
+      </span>
+      <div class="tb-search">
+        <span class="s-ico" aria-hidden="true">⌕</span>
+        <input id="q" type="search" placeholder="Search actions, routes, models, errors, files…" aria-label="Search the guide" autocomplete="off">
+        <span class="s-kbd"><kbd>/</kbd></span>
+        <div class="s-results" id="qres" role="listbox"></div>
+      </div>
+    </div>
+    <nav class="modes" aria-label="Guide modes" id="modetabs">
+      <button class="mtab on" data-mode="cinematic">▶ Cinematic <span class="n">14 shots</span></button>
+      <button class="mtab" data-mode="architecture">⊲ Architecture <span class="n">44 nodes</span></button>
+      <button class="mtab" data-mode="execution">⇄ Execution <span class="n">33 flows</span></button>
+      <button class="mtab" data-mode="source">❐ Source <span class="n">map</span></button>
+      <button class="mtab" data-mode="failure">⚠ Failure <span class="n">48</span></button>
+      <button class="mtab" data-mode="onboarding">◎ Onboarding <span class="n">6 stages</span></button>
+      <button class="mtab" data-mode="coverage">✓ Coverage <span class="n">audit</span></button>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="mode on" id="mode-cinematic" aria-label="Cinematic walkthrough"></section>
+  <section class="mode" id="mode-architecture" aria-label="Architecture explorer"></section>
+  <section class="mode" id="mode-execution" aria-label="Execution explorer"></section>
+  <section class="mode" id="mode-source" aria-label="Source code map"></section>
+  <section class="mode" id="mode-failure" aria-label="Failure catalog"></section>
+  <section class="mode" id="mode-onboarding" aria-label="Onboarding path"></section>
+  <section class="mode" id="mode-coverage" aria-label="Coverage audit"></section>
+</main>
+
+<footer>
+  <div class="foot-in">
+    <span><b>quizschooldocs</b> — single-file interactive guide. Derived from the QuizSchool codebase (Batch 17 state, 2026-11-28). Animations are illustrative, not runtime traces.</span>
+    <span>Built for handover · system imagined and built by Barna</span>
+  </div>
+</footer>
+
+<script>
+/* =====================================================================
+   DATA ISLAND — every fact below was read out of the repository.
+   Status labels: V = verified in code this batch · D = from project docs
+   cross-checked against code · S = illustrative/simulated.
+   ===================================================================== */
+const QS = {
+
+meta: {
+  app: "QuizSchool — LAN inter-school live quiz system",
+  stack: "Next.js 16 (App Router, Turbopack) · TypeScript 5 · Tailwind CSS 4 · shadcn/ui (New York) · Prisma 6 + SQLite (WAL) · pure HTTP polling (zero websockets)",
+  built: "2026-11-28 (Batch 17 state)",
+  files: "src/app (12 routes) · src/app/api (26 route files) · src/lib/server (17 modules) · src/lib/client (3) · src/components (20+ app components)",
+  integrity: "All node/edge/flow facts are statically derived from source. Packet motion in Cinematic mode is an illustrative visualization of those paths — it is NOT a live trace."
+},
+
+/* ---------------- ARCHITECTURE MAP (stage 1760 x 1080) ---------------- */
+nodes: [
+  // surfaces (2 rows of 5)
+  {id:"landing", L:"surface", x:30,  y:24, w:200, h:56, t:"/ Landing",       s:"door-driven CTAs · brain hero"},
+  {id:"login",   L:"surface", x:250, y:24, w:200, h:56, t:"/login",          s:"staff credentials · ?via / ?u&p links"},
+  {id:"join",    L:"surface", x:470, y:24, w:200, h:56, t:"/join",           s:"fill board · live code preview"},
+  {id:"lobby",   L:"surface", x:690, y:24, w:200, h:56, t:"/lobby",          s:"the school desk · 1s engine polls"},
+  {id:"display", L:"surface", x:910, y:24, w:200, h:56, t:"/display",        s:"projector · 1s live snapshot"},
+  {id:"results", L:"surface", x:30,  y:96, w:200, h:56, t:"/results",        s:"standings · ?public=1 released view"},
+  {id:"host",    L:"surface", x:250, y:96, w:200, h:56, t:"/host",           s:"the console · 8 tabs"},
+  {id:"owner",   L:"surface", x:470, y:96, w:200, h:56, t:"/owner",          s:"accounts · sign-in links · 4s poll"},
+  {id:"codes",   L:"surface", x:690, y:96, w:200, h:56, t:"/access-codes",   s:"the billboard · 2s poll"},
+  {id:"admin",   L:"surface", x:910, y:96, w:200, h:56, t:"/admin",          s:"health · audit · 10s poll"},
+  // client infra
+  {id:"hooks",   L:"client", x:30,  y:196, w:240, h:64, t:"lib/client/hooks.tsx", s:"usePolling · useHeartbeat · useMe · LanguageProvider"},
+  {id:"apicli",  L:"client", x:290, y:196, w:240, h:64, t:"lib/client/api.ts",    s:"{requestId, payload} envelope · ApiCallError"},
+  {id:"shell",   L:"client", x:550, y:196, w:240, h:64, t:"components/shell.tsx", s:"AppHeader · SignOutButton · ConnectionPill"},
+  {id:"i18n",    L:"client", x:810, y:196, w:240, h:64, t:"lib/i18n.ts + types", s:"EN/NE dictionary · shared DTO types"},
+  // edge
+  {id:"edge",    L:"edge", x:30, y:292, w:1080, h:72, t:"Caddy :443  →  Next.js 16 dev (Turbopack) :3000", s:"same-origin only · BAD_ORIGIN gate · no middleware.ts · XTransformPort passthrough exists but is unused by QuizSchool"},
+  // api groups (2 rows of 4)
+  {id:"api-auth",  L:"api", x:30,  y:396, w:250, h:92, t:"api/auth/*",            s:"login (GET me / POST scrypt+throttle) · logout (EVENT_RUNNING lock) · door (public, no-store)"},
+  {id:"api-join",  L:"api", x:300, y:396, w:250, h:92, t:"api/join",              s:"GET events+code preview · POST redeem → school session"},
+  {id:"api-comp",  L:"api", x:570, y:396, w:250, h:92, t:"api/competitions[+id]", s:"list (role-filtered) · create (7 rounds+2 modules) · detail snapshot (role-filtered viewer)"},
+  {id:"api-launch",L:"api", x:840, y:396, w:250, h:92, t:"api/[id]/launch",       s:"checklist+health GET · prepare/lobby/start/finish/finalize ops"},
+  {id:"api-cmd",   L:"api", x:30,  y:502, w:250, h:92, t:"api/[id]/commands",     s:"typed command bus · envelope · receipts · setReady/heartbeat/approvals/reorder"},
+  {id:"api-eng",   L:"api", x:300, y:502, w:250, h:92, t:"api/[id]/normal · quick", s:"engine snapshots · normal.* and quick.* commands (school submit here)"},
+  {id:"api-content",L:"api",x:570, y:502, w:250, h:92, t:"api/[id]/authoring ruleset schools codes pack news questions", s:"banks · rulebooks · roster · bound codes"},
+  {id:"api-ops",   L:"api", x:840, y:502, w:250, h:92, t:"api users admin site stats results devices media", s:"accounts · audit/health · site copy · released results · media files"},
+  // engines row 1
+  {id:"normal",  L:"engine", x:30,  y:616, w:145, h:72, t:"normal-engine", s:"rounds · turns · verdicts · pass chain"},
+  {id:"quick",   L:"engine", x:183, y:616, w:145, h:72, t:"quick-engine",  s:"shared clock · permutations · grading"},
+  {id:"ruleset", L:"engine", x:336, y:616, w:145, h:72, t:"ruleset",       s:"10 rule fields · owner gate · lock"},
+  {id:"accodes", L:"engine", x:489, y:616, w:145, h:72, t:"access-codes",  s:"HMAC codes · redemption · registry"},
+  {id:"compsrv", L:"engine", x:642, y:616, w:145, h:72, t:"competition",   s:"snapshots · requireRole · checklist · lifecycle cmds"},
+  {id:"resultsE",L:"engine", x:795, y:616, w:145, h:72, t:"results",       s:"ledger → standings · release revisions"},
+  {id:"authsrv", L:"engine", x:948, y:616, w:145, h:72, t:"auth (server)", s:"sessions · audit · sameOrigin"},
+  // engines row 2
+  {id:"eventusers",L:"engine", x:30,  y:704, w:145, h:72, t:"event-users",     s:"device users · session issue"},
+  {id:"receipts", L:"engine", x:183, y:704, w:145, h:72, t:"receipts",         s:"CommandReceipt dedup"},
+  {id:"authoring",L:"engine", x:336, y:704, w:145, h:72, t:"authoring (srv)",  s:"bookshelf ops · publish"},
+  {id:"qpack",    L:"engine", x:489, y:704, w:145, h:72, t:"question-pack",    s:"JSON import/export"},
+  {id:"mediasrv", L:"engine", x:642, y:704, w:145, h:72, t:"media",            s:"uploads → storage/media"},
+  {id:"content",  L:"engine", x:795, y:704, w:298, h:72, t:"stats · news · site-content · rule-packs", s:"read-models and editable copy"},
+  // data
+  {id:"prisma",  L:"data", x:30,  y:800, w:330, h:76, t:"Prisma Client — src/lib/db.ts", s:"singleton client · generated from prisma/schema.prisma"},
+  {id:"sqlite",  L:"data", x:390, y:800, w:350, h:76, t:"SQLite — db/custom.db",          s:"WAL mode · 28 models · engine state IS the DB"},
+  {id:"storage", L:"data", x:770, y:800, w:340, h:76, t:"storage/media + public/",         s:"media assets on disk · fonts · brand marks"},
+  // cross-cutting right column
+  {id:"pollfab", L:"side", x:1150, y:24,  w:580, h:170, t:"POLLING FABRIC", s:"host 1–2s · desk 1s engines + 5s heartbeat · display 1s/15s · results 5s · owner 4s · hidden tab → 8s idle · +20% jitter (hooks.tsx:100)"},
+  {id:"presence",L:"side", x:1150, y:214, w:580, h:150, t:"PRESENCE — DeviceLease / DeviceAck", s:"heartbeat every 5s touches lastSeenAt · online = lastSeenAt within 15s (ONLINE_WINDOW_MS) · ackedRevision per device"},
+  {id:"idem",    L:"side", x:1150, y:384, w:580, h:150, t:"IDEMPOTENCY & REVISIONS", s:"every command carries requestId → CommandReceipt (unique) · replays return the original receipt · Competition.version bumps monotonically · expectedRevision guards races"},
+  {id:"auditN",  L:"side", x:1150, y:554, w:580, h:130, t:"AUDIT LEDGER — AuditLog", s:"auth.ts audit() · every lifecycle/approval/code action recorded · admin + Launch read it"},
+  {id:"resil",   L:"side", x:1150, y:704, w:580, h:170, t:"HOST RESILIENCE", s:"all timers/turns/scores server-side · localStorage qs.host.event + qs.host.tab · reopen → exact console restored · tab death never stops the clocks"}
+],
+
+edges: [
+  {f:"landing", t:"hooks",  k:"client", l:"door fetch"},
+  {f:"login",   t:"apicli", k:"client", l:"apiPost login"},
+  {f:"join",    t:"apicli", k:"client", l:"preview + join"},
+  {f:"lobby",   t:"hooks",  k:"poll",   l:"1s engines · 5s heartbeat"},
+  {f:"display", t:"hooks",  k:"poll",   l:"1s live snapshot"},
+  {f:"host",    t:"hooks",  k:"poll",   l:"2s snapshot · 1s cockpit"},
+  {f:"owner",   t:"hooks",  k:"poll",   l:"4s users/events"},
+  {f:"results", t:"hooks",  k:"poll",   l:"5s standings"},
+  {f:"codes",   t:"hooks",  k:"poll",   l:"2s billboard"},
+  {f:"admin",   t:"hooks",  k:"poll",   l:"10s health/audit"},
+  {f:"hooks",   t:"edge",   k:"http",   l:"same-origin fetch"},
+  {f:"apicli",  t:"edge",   k:"http",   l:"POST envelope"},
+  {f:"edge",    t:"api-auth",  k:"http", l:""},
+  {f:"edge",    t:"api-join",  k:"http", l:""},
+  {f:"edge",    t:"api-comp",  k:"http", l:""},
+  {f:"edge",    t:"api-launch",k:"http", l:""},
+  {f:"edge",    t:"api-cmd",   k:"http", l:""},
+  {f:"edge",    t:"api-eng",   k:"http", l:""},
+  {f:"edge",    t:"api-content",k:"http",l:""},
+  {f:"edge",    t:"api-ops",   k:"http", l:""},
+  {f:"api-auth",  t:"authsrv",   k:"call", l:"getSession · audit"},
+  {f:"api-join",  t:"accodes",   k:"call", l:"redeemCode"},
+  {f:"api-comp",  t:"compsrv",   k:"call", l:"snapshots · create"},
+  {f:"api-launch",t:"compsrv",   k:"call", l:"assertStartGates"},
+  {f:"api-cmd",   t:"compsrv",   k:"call", l:"setApprovals · lifecycle"},
+  {f:"api-cmd",   t:"receipts",  k:"call", l:"dedup by requestId"},
+  {f:"api-eng",   t:"normal",    k:"call", l:"normal.*"},
+  {f:"api-eng",   t:"quick",     k:"call", l:"quick.*"},
+  {f:"api-content",t:"authoring",k:"call", l:"banks · rounds"},
+  {f:"api-content",t:"ruleset",  k:"call", l:"writeValues · approve"},
+  {f:"api-content",t:"accodes",  k:"call", l:"roster · codes"},
+  {f:"api-ops",   t:"resultsE",  k:"call", l:"compute · release"},
+  {f:"normal",   t:"prisma", k:"db", l:"NormalTurn/Attempt"},
+  {f:"quick",    t:"prisma", k:"db", l:"QuickRun/Assignment/Response"},
+  {f:"compsrv",  t:"prisma", k:"db", l:"Competition.version++"},
+  {f:"ruleset",  t:"prisma", k:"db", l:"Ruleset JSON"},
+  {f:"accodes",  t:"prisma", k:"db", l:"AccessCode HMAC"},
+  {f:"resultsE", t:"prisma", k:"db", l:"ScoreFact ledger"},
+  {f:"authsrv",  t:"prisma", k:"db", l:"AuthSession · AuditLog"},
+  {f:"receipts", t:"prisma", k:"db", l:"CommandReceipt"},
+  {f:"prisma",   t:"sqlite", k:"db", l:"SQL · WAL"},
+  {f:"mediasrv", t:"storage",k:"file", l:"files on disk"},
+  {f:"quick",    t:"presence",k:"call", l:"real presence (B16)"},
+  {f:"api-cmd",  t:"presence",k:"call", l:"heartbeat → lease+ack"}
+],
+
+/* ---------------- CINEMATIC SHOTS ---------------- */
+shots: [
+ {id:"hall", d:11, cam:{x:880,y:520,s:.6}, cap:["One hall, one server","A school hall. Sixty to a hundred desks. One laptop running <b>one Next.js server with one SQLite file</b> — no cloud, no websocket fleet, nothing to install on any participant phone. Every device is just a browser pointed at the LAN address."],
+  facts:["Zero websockets — the entire real-time layer is <b>bounded HTTP polling</b> with jitter (hooks.tsx:100)","SQLite in WAL mode is the single source of truth — engine state, timers and scores ARE rows","Caddy terminates :443 and proxies to the dev server on :3000; there is no middleware.ts"],
+  pk:[{e:["landing","hooks","edge"],c:"p-ink",l:"GET /"},{e:["host","hooks","edge"],c:"p-ink",l:"2s poll"},{e:["lobby","hooks","edge"],c:"p-ink",l:"1s poll",d:2},{e:["display","hooks","edge"],c:"p-ink",l:"1s poll",d:4}]},
+
+ {id:"envelope", d:12, cam:{x:520,y:340,s:1.35}, cap:["The request envelope","Every mutation in the system travels as one shape: <b>{ requestId, expectedRevision?, payload }</b>. The requestId is the idempotency key — a CommandReceipt row is written before the engine runs, so a double-click or a retry can never score twice. expectedRevision lets the server refuse a command built against stale state."],
+  facts:["Envelope built once in <code>apiPost()</code> (api.ts:32-49) — no surface hand-rolls fetch bodies","Routes accept the envelope OR a flat body; requestId is mandatory (400 VALIDATION without it)","Replays return the original receipt result, not a second execution (quick-engine.ts:437)"],
+  pk:[{e:["apicli","edge"],c:"p-gold",l:"{requestId, payload}"},{e:["edge","api-cmd"],c:"p-gold",l:"commands",d:2.5},{e:["api-cmd","receipts"],c:"p-leaf",l:"receipt upsert",d:5},{e:["receipts","prisma"],c:"p-gold",l:"",d:7}]},
+
+ {id:"polling", d:12, cam:{x:1180,y:300,s:1.5}, cap:["The polling fabric","Polling is not a loop in each page — it is one hook with rules. <b>usePolling</b> reschedules itself after every answer with ±20% jitter so sixty desks never synchronize into a thundering herd, and a hidden tab automatically drops to the slow 8-second idle cadence."],
+  facts:["Live surfaces: host console 1-2s, desk engines 1s + 5s heartbeat, projector 1s (15s when idle)","Every snapshot carries <code>revision</code>; the client re-renders only what changed","Connection state is honest: a failed tick flips the ConnectionPill to offline"],
+  pk:[{e:["lobby","hooks"],c:"p-leaf",l:"usePolling 1s"},{e:["hooks","edge"],c:"p-ink",l:"fetch + jitter",d:2},{e:["host","hooks"],c:"p-leaf",l:"2s",d:4},{e:["display","hooks"],c:"p-leaf",l:"1s",d:6}]},
+
+ {id:"identity", d:12, cam:{x:300,y:470,s:1.5}, cap:["Identity & the door","Staff sessions are a <b>qs_session cookie holding an opaque token</b>; the database stores only its SHA-256 hash with a 12-hour sliding expiry. The public <b>door endpoint</b> answers two questions for the landing page with no session at all: is a host session live anywhere, and who am I?"],
+  facts:["Passwords: scrypt with per-user salt (lib/auth-crypto.ts) — verified with timingSafeEqual","Platform roles OWNER/STAFF/PRESENTER vs per-event roles HOST/JUDGE/SCHOOL/OWNER (memberships)","SCHOOL and JUDGE accounts are created ONLY by code redemption — they cannot password-login (PASSWORD_LOGIN_DISABLED)"],
+  pk:[{e:["login","apicli"],c:"p-gold",l:"username+password"},{e:["apicli","edge"],c:"p-gold",l:"",d:2},{e:["api-auth","authsrv"],c:"p-leaf",l:"verify + issue",d:4},{e:["authsrv","prisma"],c:"p-gold",l:"AuthSession",d:6.5}]},
+
+ {id:"join", d:12, cam:{x:470,y:560,s:1.4}, cap:["Joining by code","The host imports the roster; every school gets <b>one bound, single-use code</b>. The fill board previews the school live while typing — redemption maps the device straight onto the school row and mints a SCHOOL session. Codes are stored as HMAC (plus a plaintext column used only to show them on the billboard)."],
+  facts:["Bound codes: <code>codeHmac</code> lookup; label never typed by the participant","Redeemed → status flips, DeviceLease + DeviceRegistry bind the device; replacement is a host action","REGISTRATION_CLOSED once the schools-registered approval is on — codes cannot even be generated"],
+  pk:[{e:["join","apicli"],c:"p-gold",l:"code"},{e:["apicli","edge"],c:"p-gold",l:"",d:2},{e:["api-join","accodes"],c:"p-leaf",l:"redeemCode",d:4},{e:["accodes","prisma"],c:"p-gold",l:"School+Lease",d:6.5}]},
+
+ {id:"gates", d:13, cam:{x:640,y:520,s:1.25}, cap:["Readiness & the launch gates","Nothing starts by accident. The prepare-event checklist is computed from the database every time: published banks (10+10 minimum), an approved rulebook, and all four owner approvals — including the count-gated <b>schools-registered</b> switch that only closes when every roster school has redeemed, or the owner force-accepts and the audit records it."],
+  facts:["Checklist: setupChecklist() in competition.ts — hard gates schools/banks/rules/approvals","Approvals are OWNER-only switches in the Setup tab (Batch 17 added the missing 4th)","Force-accept path: NOT_ALL_REGISTERED → confirm → approvals.schoolsRegistered with force:true, audited"],
+  pk:[{e:["host","hooks"],c:"p-leaf",l:"launch GET"},{e:["edge","api-launch"],c:"p-ink",l:"",d:2},{e:["api-launch","compsrv"],c:"p-leaf",l:"checklist",d:4},{e:["compsrv","prisma"],c:"p-gold",l:"",d:6.5}]},
+
+ {id:"start", d:11, cam:{x:640,y:470,s:1.35}, cap:["Start — the lock turns","Start Competition is one atomic Prisma update: lifecycle → running, startedAt set, version+1, <b>in the same write</b>. From this moment the rulebook locks and registration closes. The host then picks which section runs first — Normal or Rapid — and that choice activates a module."],
+  facts:["assertStartGates() re-checks approvals + rulebook + readiness immediately before the write","startedAt is the zero of the elapsed clock every surface agrees on","Module activation does NOT pick a round — the host starts one from the cockpit cards (Q5)"],
+  pk:[{e:["host","hooks","edge"],c:"p-gold",l:"startCompetition"},{e:["edge","api-launch"],c:"p-gold",l:"",d:2},{e:["api-launch","compsrv"],c:"p-leaf",l:"gates + atomic",d:4},{e:["compsrv","prisma"],c:"p-gold",l:"version++",d:6.5}]},
+
+ {id:"normal", d:14, cam:{x:520,y:680,s:1.25}, cap:["The normal engine","The heart of the day. Rounds are cards the host starts — any ready one first, but a started round must finish and siblings lock while it plays (Q5). The server rotates the turn across schools by code order and draws a <b>random unused question</b> from the round list, falling back to the shared pool. Turn state is a strict machine: SELECTED → TURN_PREP → PUBLISHED → ANSWERING → ADJUDICATION → PASS_PENDING → CLOSED → REVEALED."],
+  facts:["Rotation: schools sorted by code; next owner = (idx+1) % n (normal-engine.ts:343-355)","No-repeat draw within the round; pool fallback when a round has no list","Timer values come from the rulebook only — there are no per-question points anymore"],
+  pk:[{e:["api-eng","normal"],c:"p-leaf",l:"normal.*"},{e:["normal","prisma"],c:"p-gold",l:"NormalTurn",d:3},{e:["prisma","sqlite"],c:"p-gold",l:"",d:6},{e:["api-eng","normal"],c:"p-leaf",l:"1s snapshot",d:9}]},
+
+ {id:"verdicts", d:14, cam:{x:300,y:680,s:1.3}, cap:["Verdicts & the pass chain","The host steering is four buttons. <b>Correct</b>: +normalCorrect from the rulebook. <b>Wrong</b>: −incorrectPenalty and the question passes — the host picks who receives it, and that school gets HALF the time for HALF the points (fixed_half). <b>Timeout</b> auto-passes down the rotation; <b>void</b> erases the turn without scoring. Every outcome is an append-only ScoreFact row — scores are a ledger, never a mutable column."],
+  facts:["Time-distribution law: 1st attempt FULL, each next HALF, floored at minimumTimerSeconds","PASS_PENDING renders recipient buttons for schools that have not attempted yet","Reveal after closure: CLOSED → REVEALED puts the answer on every screen (Batch 17 made the button reachable)"],
+  pk:[{e:["host","hooks","edge"],c:"p-gold",l:"normal.verdict"},{e:["edge","api-eng"],c:"p-gold",l:"",d:2},{e:["api-eng","normal"],c:"p-leaf",l:"apply",d:4},{e:["normal","prisma"],c:"p-gold",l:"ScoreFact append",d:6.5}]},
+
+ {id:"rapid", d:13, cam:{x:700,y:680,s:1.25}, cap:["Rapid fire","One shared countdown (quickTotalSec) for the whole hall. Each school gets its own <b>immutable shuffled permutation</b> of the question set — desks cannot copy neighbours. Submit is one command: optionId a/b/c/d, or null for an explicit pass. Grading happens at finish against the answer key; the key never travels to a desk."],
+  facts:["Per-school QuickAssignment.permutation — questions out of order, by design","quick.submit is idempotent per (run, school, question): a double-tap replays the receipt","Presence is REAL: online = DeviceLease.lastSeenAt within the 15s window (Batch 16 fix)"],
+  pk:[{e:["lobby","hooks","edge"],c:"p-gold",l:"quick.submit"},{e:["edge","api-eng"],c:"p-gold",l:"",d:2},{e:["api-eng","quick"],c:"p-leaf",l:"commit",d:4},{e:["quick","prisma"],c:"p-gold",l:"QuickResponse",d:6.5}]},
+
+ {id:"results", d:11, cam:{x:820,y:600,s:1.3}, cap:["Results & the release","Standings are computed from the ledger, never stored as truth. The host <b>releases</b> a snapshot: an immutable numbered revision with rows and the category matrix frozen inside. The public view (…?public=1) serves exactly that revision — parents and press see nothing earlier, and corrections mean a new revision, not an edit."],
+  facts:["computeResults() folds ScoreFacts + QuickResponses into ranked rows","ResultRelease rows are append-only; releaseResults allowed from running → released","CSV export + printable view on /results"],
+  pk:[{e:["host","hooks","edge"],c:"p-gold",l:"release"},{e:["edge","api-ops"],c:"p-gold",l:"",d:2},{e:["api-ops","resultsE"],c:"p-leaf",l:"snapshot",d:4},{e:["resultsE","prisma"],c:"p-gold",l:"ResultRelease",d:6.5}]},
+
+ {id:"safety", d:11, cam:{x:1180,y:640,s:1.35}, cap:["Safety rails","The system assumes a noisy hall and tired operators. Sign-out demands the typed phrase <b>i take the risk</b> — and while any managed event is running the server refuses anyway with EVENT_RUNNING. Same-origin enforcement (BAD_ORIGIN) blocks cross-site posts; login is throttled; every consequential action lands in the audit ledger."],
+  facts:["SignOutButton is shared by host, owner and results surfaces (Q7)","Force-approvals and code replacements are audited with their reasons","Focus telemetry on desks is a deterrent, honestly defeatable — documented as such"],
+  pk:[{e:["api-auth","authsrv"],c:"p-leaf",l:"EVENT_RUNNING 409"},{e:["api-cmd","receipts"],c:"p-leaf",l:"audit+receipt",d:3},{e:["authsrv","prisma"],c:"p-gold",l:"AuditLog",d:6}]},
+
+ {id:"resilience", d:11, cam:{x:1180,y:800,s:1.35}, cap:["Host resilience","Close the host tab mid-round. Nothing stops: the timers, the turn, the scores all live in the database, and the desks keep polling. Reopen the URL and the console restores the exact event and tab from localStorage pins — with a one-time notice. The tab is a window; the state is the server."],
+  facts:["Pins: <code>qs.host.event</code> / <code>qs.host.tab</code> (host/page.tsx:69-84)","Server deadlines mean a dead tab cannot freeze a clock — the deadline is absolute","The landing page hides staff sign-in while a host session is live (door endpoint, Q1)"],
+  pk:[{e:["host","hooks"],c:"p-leaf",l:"restore pins"},{e:["hooks","edge"],c:"p-ink",l:"resume polls",d:3},{e:["edge","api-eng"],c:"p-ink",l:"state still live",d:6}]},
+
+ {id:"ops", d:12, cam:{x:880,y:940,s:.85}, cap:["Operating reality","This is a dev-server product. <b>bun run dev</b> on :3000, logs in dev.log. When things look stale it is almost always the Turbopack cache — kill, remove .next, restart; a fresh schema field 500s until <b>bun run db:push</b> regenerates the Prisma client. The 43-check regression suite (batch15-verify.mts) drives the whole lifecycle through the API; capacity is answered by analysis, never by load-flooding this sandbox."],
+  facts:["Known good state: Batch 17 — lint clean, all routes 200, demo video recorded end-to-end","Verification scripts: tmp-scripts/batch15-verify.mts (43 checks) + batch13-verify.mts (join/codes)","The walkthrough video at /demo is the fastest orientation; this guide is the reference"],
+  pk:[{e:["prisma","sqlite"],c:"p-gold",l:"WAL"},{e:["mediasrv","storage"],c:"p-ink",l:"files",d:3},{e:["compsrv","prisma"],c:"p-leaf",l:"version++",d:6}]}
+]
+};
+</script>
+<script>
+/* ---------------- EXECUTION FLOWS (the centerpiece) ----------------
+   actor: user · client · api · eng · db · side
+   step kinds: trigger · logic · request · gate · write · respond · effect · async */
+QS.flows = [
+
+/* ============ AUTH ============ */
+{id:"auth-signin", cat:"Auth", name:"Staff signs in with credentials", who:"host / owner · /login",
+steps:[
+ {a:"user", k:"trigger", t:"Type username + password, press Sign in", d:"The only password form in the product. SCHOOL and JUDGE accounts cannot use it — they exist only through code redemption.", code:"src/app/login/page.tsx — submit()"},
+ {a:"client", k:"request", t:"POST /api/auth/login", d:"Sent via apiPost as { username, password } (the command field is accepted but optional here).", code:"src/lib/client/api.ts — apiPost()", pay:{t:"POST /api/auth/login", b:'{\n  "username": "host1",\n  "password": "********"\n}'}},
+ {a:"api", k:"gate", t:"sameOrigin + throttle checks", d:"BAD_ORIGIN if Sec-Fetch-Site is cross-site. Too many attempts → 429 THROTTLED (login/route.ts:81).", code:"src/app/api/auth/login/route.ts"},
+ {a:"eng", k:"logic", t:"Verify the scrypt hash", d:"verifyPassword() splits salt$hash, recomputes scryptSync and compares with timingSafeEqual. No plaintext password is ever stored.", code:"src/lib/auth-crypto.ts — verifyPassword()"},
+ {a:"db", k:"write", t:"AuthSession row + qs_session cookie", d:"Opaque random token; DB stores only SHA-256(token). HttpOnly cookie, 12h sliding TTL refreshed by getSession on later requests.", db:["AuthSession insert"], code:"src/lib/server/auth.ts — getSession()"},
+ {a:"client", k:"respond", t:"Route by platform role", d:"OWNER → /owner · STAFF → /host · PRESENTER → /display · others → /lobby.", code:"src/app/login/page.tsx — routeByRole()"}
+],
+brs:[
+ {q:"The credentials are wrong, or the login is throttled:", opts:["Correct","BAD_CREDENTIALS","THROTTLED"], arms:{
+  Correct:[],
+  "BAD_CREDENTIALS":[{a:"api", k:"respond", t:"401 BAD_CREDENTIALS", d:"The form shows the server message (translated to Nepali on the NE locale). No session is created; the audit ledger records the failure."}],
+  THROTTLED:[{a:"api", k:"respond", t:"429 THROTTLED", d:"Retry after a cooldown. The client maps this to a friendly both-locale message (api.ts errMessage)."}]}}
+],
+foot:"Verified in code this batch (route + crypto + client mapping)."},
+
+{id:"auth-link", cat:"Auth", name:"A direct-login link opens", who:"owner-issued link · /login?via=TOKEN or ?u=&p=", steps:[
+ {a:"user", k:"trigger", t:"Open /login?via=… (or ?u=…&p=…)", d:"The owner copies these from the accounts panel: a rotatable per-user secret, or one-time credentials after a password reset."},
+ {a:"client", k:"logic", t:"Strip the secret FIRST", d:"window.history.replaceState(null, '', '/login') runs immediately — before the request resolves. Even a failed login never leaves the secret in the address bar or history.", code:"src/app/login/page.tsx — useEffect (linkTriedRef)"},
+ {a:"client", k:"request", t:"POST /api/auth/login { via } ", d:"The via token is matched against User.loginToken (SHA-unique). A rotated token fails with BAD_LINK — old links die at rotation.", db:["User.loginToken read"], code:"src/app/api/auth/login/route.ts"},
+ {a:"client", k:"respond", t:"Route by role (same map)", d:"The page shows a Signing-you-in state while this runs."}
+], foot:"Q2 contract. Rotation: PATCH /api/users { rotateLoginToken }."},
+
+{id:"auth-door", cat:"Auth", name:"Landing page checks the door", who:"anonymous visitor · /", steps:[
+ {a:"client", k:"async", t:"GET /api/auth/door (no-store)", d:"A public, unauthenticated endpoint. It answers: hostActive (any live OWNER/STAFF session anywhere) and me (the caller, if a session cookie is present).", pay:{t:"GET /api/auth/door", b:'{\n  "hostActive": false,\n  "me": null\n}'}},
+ {a:"client", k:"logic", t:"CTAs decide themselves", d:"Signed-in admin → a Continue card straight to their console (no join CTA). Anonymous + hostActive → the Staff sign-in link HIDES (a host is already at the console; a second staff member can still type /login). Q1 registry.", code:"src/app/page.tsx — enterTarget / showStaffSignIn"}
+], foot:"Unauthenticated visitors on /host get the TerritoryScreen, never a bare error."},
+
+{id:"auth-signout", cat:"Auth", name:"Sign out — the phrase and the lock", who:"any staff surface · shared SignOutButton", steps:[
+ {a:"user", k:"trigger", t:"Press Sign out (confirmation required)", d:"The shared button lives in the header of /host, /owner and /results. While an event the user manages is running it is disabled outright."},
+ {a:"client", k:"gate", t:"Type exactly: i take the risk", d:"The confirm input unlocks the final button only on the exact lowercase phrase (Q7).", code:"src/components/shell.tsx — SIGN_OUT_PHRASE"},
+ {a:"client", k:"request", t:"POST /api/auth/logout"},
+ {a:"api", k:"gate", t:"Server re-checks the running lock", d:"The server independently refuses while any event the user manages is running/paused — the disabled button is UX, this is the enforcement."}
+], brs:[
+ {q:"State of the world:", opts:["No event running","EVENT_RUNNING"], arms:{
+  "No event running":[{a:"db", k:"write", t:"AuthSession revoked", d:"The cookie dies with it; the landing page re-opens its staff sign-in link on the next door check.", db:["AuthSession delete"]}],
+  "EVENT_RUNNING":[{a:"api", k:"respond", t:"409 EVENT_RUNNING", d:"The client surfaces the refusal as a toast. Finish the event first — the console keeps the hall alive."}]}}
+], foot:"Client lock (disabled button) + server lock (409) are deliberately independent."},
+
+{id:"auth-session", cat:"Auth", name:"Every request refreshes the session", who:"any authenticated surface", steps:[
+ {a:"client", k:"request", t:"Any API call carries qs_session"},
+ {a:"eng", k:"logic", t:"getSession(): hash → lookup → sliding refresh", d:"The cookie token is SHA-256 hashed for lookup. Expired sessions return null; live ones get lastSeenAt=now and expiresAt=now+12h in the same update — a busy event day never logs anybody out mid-quiz.", db:["AuthSession update lastSeenAt/expiresAt"], code:"src/lib/server/auth.ts — getSession() (data:{lastSeenAt:now, expiresAt:nextExpiry})"}
+], foot:"Verified: auth.ts:27 sets both fields per request."},
+
+/* ============ SETUP & AUTHORING ============ */
+{id:"setup-create", cat:"Setup", name:"Host creates an event", who:"STAFF or OWNER · POST /api/competitions", steps:[
+ {a:"user", k:"trigger", t:"Create event (name, optional code)", d:"Codes are [A-Z0-9-]{3,16}; duplicates are refused with DUPLICATE_CODE."},
+ {a:"api", k:"gate", t:"Role gate: STAFF or provisioning OWNER", d:"FORBIDDEN_ROLE otherwise. The creator receives a HOST membership automatically."},
+ {a:"db", k:"write", t:"Competition + 2 ModuleRun + 7 RoundConfig + Membership", d:"One create + createMany calls: NORMAL and QUICK modules in order, the classic 7-round skeleton (each round config {}), and the creator as HOST.", db:["Competition insert","ModuleRun ×2","RoundConfig ×7","Membership insert"], code:"src/app/api/competitions/route.ts — POST (129-186)"},
+ {a:"db", k:"write", t:"Audit: competition.create", db:["AuditLog insert"], code:"src/lib/server/auth.ts — audit()"}
+], foot:"Rounds can be added live later, even mid-quiz (cockpit Add round)."},
+
+{id:"setup-roster", cat:"Setup", name:"Import the roster, generate bound codes", who:"HOST/OWNER · Schools tab", steps:[
+ {a:"user", k:"trigger", t:"Paste the school list (txt/csv)", d:"op importSchools — one school per line. Manual per-school adds are deliberately disabled (MANUAL_ADD_DISABLED): identity comes from codes, never typing."},
+ {a:"db", k:"write", t:"School rows (S-001… roster)", db:["School insert ×n"], code:"src/lib/server/access-codes.ts — importSchools()"},
+ {a:"user", k:"trigger", t:"Generate school codes", d:"op generateSchoolCodes — one bound code per school without a live one."},
+ {a:"api", k:"gate", t:"REGISTRATION_CLOSED guard", d:"Once the schools-registered approval is ON, generation is refused — the roster is frozen."},
+ {a:"db", k:"write", t:"AccessCode rows: HMAC + display plaintext", d:"codeHmac is the lookup key (hmac(code)); codePlain exists only so the billboard can show it. TTL defaults to 24h.", db:["AccessCode insert ×n"], code:"src/lib/server/access-codes.ts — generateSchoolCodes (342-367)"}
+], foot:"Billboard: /access-codes polls every 2s; joining QR generated locally (qrcode pkg, no external service)."},
+
+{id:"setup-author", cat:"Setup", name:"Author a question", who:"HOST/OWNER/JUDGE · Question bank", steps:[
+ {a:"user", k:"trigger", t:"Create question (prompt, answer, round, format)", d:"Drafts start unpublished — invisible to engines. Points are NOT set here anymore: scoring lives only in the rulebook (B16)."},
+ {a:"api", k:"gate", t:"Module ownership + type checks", d:"The module determines the type when omitted; a roundId must belong to the same event."},
+ {a:"db", k:"write", t:"Question row (options as JSON for MCQ)", db:["Question insert"], code:"src/lib/server/authoring.ts — createQuestion (176-206)"}
+], brs:[
+ {q:"Question type:", opts:["NORMAL (free answer)","QUICK (MCQ)"], arms:{
+  "NORMAL (free answer)":[{a:"eng", k:"logic", t:"No options required", d:"The host reads the expected answer privately in the cockpit and adjudicates verbally."}],
+  "QUICK (MCQ)":[{a:"api", k:"gate", t:"VALIDATION: ≥2 options + correctIndex", d:"Quick questions need at least two options and a valid correct index before they can exist (authoring.ts:307-310). Desk option ids are a/b/c/d derived from the stored order."}]}}
+], foot:"Import alternative: question packs (op on /pack) land questions in the pool without round assignments."},
+
+{id:"setup-assign", cat:"Setup", name:"Drag a question onto a round stack", who:"HOST · bookshelf (Normal tab only)", steps:[
+ {a:"user", k:"trigger", t:"HTML5 drag from the pool onto a round stack", d:"The bookshelf renders rounds as accordion stacks; dragging reassigns roundId. dnd-kit is installed but NOT used — native DnD only (desktop is the host environment).", code:"src/components/authoring-ui.tsx"},
+ {a:"client", k:"request", t:"Authoring op: assignQuestionRound / updateQuestion", d:"Round membership persists; the stack re-renders with per-round count chips."},
+ {a:"db", k:"write", t:"Question.roundId update", db:["Question update"], code:"src/lib/server/authoring.ts"}
+], foot:"Rounds without lists draw from the shared pool at play time (pool fallback)."},
+
+{id:"setup-publish", cat:"Setup", name:"Publish toggle / publish all", who:"HOST · per module tab", steps:[
+ {a:"user", k:"trigger", t:"Eye icon on a question, or Publish all on the tab", d:"Publish-all is per module tab (Normal and Rapid separately) — Q6. The eye toggles one question instantly."},
+ {a:"db", k:"write", t:"Question.status → published", db:["Question update / updateMany"], code:"src/lib/server/authoring.ts — setQuestionStatus / publishAllQuestions"},
+ {a:"side", k:"effect", t:"Checklist counts climb", d:"The prepare gate requires 10 published NORMAL + 10 published QUICK minimum — the Setup checklist reads these counts live."}
+], foot:"Only published questions can ever be drawn by the engine."},
+
+{id:"setup-rules", cat:"Setup", name:"Write rulebook values", who:"HOST edits · Rules tab (both books side by side)", steps:[
+ {a:"user", k:"trigger", t:"Edit the 6 + 4 fields, Save draft", d:"Normal: directSeconds, minimumTimerSeconds, passSeconds, normalCorrect, incorrectPenalty, passAwardModel. Rapid: quickTotalSec, quickQuestions, quickCorrect, quickWrong — its own self-contained book (Q8)."},
+ {a:"api", k:"gate", t:"writeValues permission split", d:"The owner may write final values; hosts write drafts. Values merge into the Ruleset.config JSON.", code:"src/lib/server/ruleset.ts — writeValues() · RULE_FIELD_KEYS (77-88)"},
+ {a:"db", k:"write", t:"Ruleset row (status stays draft until decided)", db:["Ruleset upsert"], code:"src/lib/server/ruleset.ts"},
+ {a:"side", k:"effect", t:"Effective values while undecided", d:"Undecided fields fall back to the STANDARD_POLICY defaults — the engine always has complete numbers to run on."}
+], foot:"Points per question were removed in B16: basePoints reads normalCorrect."},
+
+{id:"setup-approve", cat:"Setup", name:"Owner approves both rulebooks", who:"OWNER only · Rules tab", steps:[
+ {a:"user", k:"trigger", t:"Approve (owner) button", d:"Visible to everyone, effective for the owner only — hosts see it refuse."},
+ {a:"api", k:"gate", t:"missingRuleFields() gate", d:"Approval requires ALL TEN fields decided — both books together (Q8). The refusal lists exactly which fields are pending.", code:"src/lib/server/ruleset.ts — missingRuleFields (226)"},
+ {a:"db", k:"write", t:"Ruleset.status → approved (→ locked at start)", db:["Ruleset update"], code:"src/lib/server/ruleset.ts — transitionRuleset()"}
+], brs:[
+ {q:"Gate outcome:", opts:["All ten decided","Values pending","Already locked"], arms:{
+  "All ten decided":[{a:"side", k:"effect", t:"Checklist flips to green", d:"The rules gate passes and Prepare unlocks (if banks and approvals also pass). Starting the event later locks the book for good."}],
+  "Values pending":[{a:"api", k:"respond", t:"409 — the gate names the missing fields", d:"The host sees exactly what to decide. No partial approvals exist."}],
+  "Already locked":[{a:"api", k:"respond", t:"RULESET_LOCKED", d:"Post-start the book is immutable — by design, the rules cannot change mid-hall."}]}}
+], foot:"Lock transition also exists for the owner to freeze before start."},
+
+{id:"setup-approvals", cat:"Setup", name:"Owner flips the four approvals", who:"OWNER · Setup tab switches", steps:[
+ {a:"user", k:"trigger", t:"Toggle Normal engine / Rapid engine / Rulebook / Schools registered", d:"Batch 17 added the missing fourth switch with a live registered/total count chip. Hosts see read-only badges."},
+ {a:"api", k:"gate", t:"cmdSetApprovals role + count gates", d:"OWNER event role required (platform OWNER implicitly qualifies — B17). schoolsRegistered=true demands the full roster redeemed, or an explicit force.", code:"src/lib/server/competition.ts — cmdSetApprovals (558-618)"},
+ {a:"db", k:"write", t:"Competition.approvals JSON merged + audit", db:["Competition update","AuditLog insert"]}
+], brs:[
+ {q:"Schools-registered with schools still unregistered:", opts:["Wait for the roster","Force-accept (audited)"], arms:{
+  "Wait for the roster":[{a:"api", k:"respond", t:"409 NOT_ALL_REGISTERED", d:"Names how many are missing. Registration stays open; codes keep working."}],
+  "Force-accept (audited)":[{a:"user", k:"trigger", t:"Confirm the force dialog", d:"Absentees known to the organiser: the host UI offers the confirm, the command carries force:true, and the audit entry records forced:true.", pay:{t:"POST /api/competitions/:id/commands", b:'{\n  "requestId": "uuid",\n  "payload": {\n    "command": "competition.setApprovals",\n    "approvals": { "schoolsRegistered": true },\n    "force": true\n  }\n}'}}]}}
+], foot:"Force-accept is the designed answer to absent schools on event day."},
+
+/* ============ LAUNCH ============ */
+{id:"launch-prepare", cat:"Launch", name:"Prepare event", who:"HOST/OWNER · Launch tab", steps:[
+ {a:"user", k:"trigger", t:"Prepare event button", d:"Disabled while the checklist fails — the tooltip says exactly that."},
+ {a:"api", k:"gate", t:"prepareKeys: banks + rules + approvals", d:"The route filters checklist items to the hard keys and refuses with the failing details joined (launch/route.ts:230-238).", code:"src/app/api/competitions/[id]/launch/route.ts — prepareEvent"},
+ {a:"db", k:"write", t:"lifecycle → prepared · version+1", db:["Competition update"]}
+], brs:[
+ {q:"Checklist state:", opts:["All gates green","CHECKLIST_INCOMPLETE"], arms:{
+  "All gates green":[{a:"side", k:"effect", t:"Open lobby unlocks", d:"The single control card walks prepare → lobby → start → finish; each transition is one op with one audit row."}],
+  "CHECKLIST_INCOMPLETE":[{a:"api", k:"respond", t:"409 listing every failed gate", d:"Fix banks / rules / approvals on the other tabs; the checklist re-evaluates on the 2s poll."}]}}
+], foot:"Soft items (rounds configured, unused codes) never block."},
+
+{id:"launch-lobby", cat:"Launch", name:"Open / close the lobby", who:"HOST · Launch tab", steps:[
+ {a:"user", k:"trigger", t:"Open lobby (from prepared) · Close lobby (from lobby)", d:"Closing returns to prepared — the roster is not lost, codes stay redeemable until the registration approval freezes them."},
+ {a:"db", k:"write", t:"lifecycle lobby ⇄ prepared · version+1", db:["Competition update"], code:"src/app/api/competitions/[id]/launch/route.ts — openLobby/closeLobby (244-258)"},
+ {a:"side", k:"effect", t:"Billboard + QR come alive", d:"The projector shows the joining QR and per-school codes; desks redeem and appear in the Launch Center roster with live online/ready/acked chips."}
+], foot:"Lifecycle guards: INVALID_STATE on any out-of-order transition."},
+
+{id:"launch-start", cat:"Launch", name:"Start the event", who:"HOST · Launch tab (confirm dialog)", steps:[
+ {a:"user", k:"trigger", t:"Start event → confirm dialog → Start the event", d:"A real dialog spells the consequences: the rulebook locks and registration closes. No window.confirm."},
+ {a:"api", k:"gate", t:"assertStartGates() re-checks everything", d:"Approvals (all four), rulebook approved/locked, and every eligible school ready — re-evaluated at the moment of the write, not from the earlier UI state.", code:"src/lib/server/competition.ts — assertStartGates (349-390)"},
+ {a:"db", k:"write", t:"ATOMIC: lifecycle=running + startedAt + version+1", d:"One Prisma update — the elapsed clock, the state and the revision can never disagree.", db:["Competition update"], code:"src/app/api/competitions/[id]/launch/route.ts — startCompetition (267-274)"}
+], brs:[
+ {q:"Gate outcome:", opts:["Clean start","APPROVALS_MISSING","Schools not ready"], arms:{
+  "Clean start":[{a:"client", k:"effect", t:"Quiz-style chooser opens", d:"Which section starts first — Normal or Rapid (faded until the start is confirmed). Module activation does NOT pick a round (Q5)."}],
+  "APPROVALS_MISSING":[{a:"api", k:"respond", t:"409 naming the missing approvals", d:"Also covers RULES_NOT_APPROVED. The dialog closes; the Setup tab shows the pending switches."}],
+  "Schools not ready":[{a:"api", k:"respond", t:"409 — readiness is a start gate", d:"Every eligible school must have pressed We are ready (or be marked ineligible)."}]}}
+], foot:"startedAt is the single zero-point every surface computes elapsed time from."},
+
+{id:"launch-section", cat:"Launch", name:"Choose the first section", who:"HOST · round-choice dialog", steps:[
+ {a:"user", k:"trigger", t:"Pick Normal Quiz or Rapid Fire", d:"Both options stay grayscale until the start is confirmed — the choice belongs to a running event only."},
+ {a:"api", k:"gate", t:"startRound requires lifecycle=running", d:"INVALID_STATE otherwise; the module state machine (pending → prepared/active → finished) is driven from here.", code:"src/app/api/competitions/[id]/launch/route.ts — startRound (282-289)"},
+ {a:"db", k:"write", t:"ModuleRun.state → active · version+1", db:["ModuleRun update","Competition version++"]},
+ {a:"side", k:"effect", t:"Cockpit (or Rapid) tab appears", d:"Tabs are relevance-gated: Cockpit only after start; Rapid only once the QUICK module is in the flow."}
+], foot:"The engines never start a round implicitly — the host always starts rounds from the cards."},
+
+/* ============ NORMAL ENGINE ============ */
+{id:"normal-startround", cat:"Normal", name:"Start a round from its card", who:"HOST · Cockpit round cards", steps:[
+ {a:"user", k:"trigger", t:"Start this round now (on any READY card)", d:"Cards carry number, title, bookshelf description, asked/target and a state chip: complete / in play / locked / ready / off."},
+ {a:"api", k:"gate", t:"Q5 semantics enforced server-side", d:"A STARTED round must finish (ROUND_ACTIVE); a played round never returns (ROUND_COMPLETE); siblings lock while one is in play; NO auto-advance — the pointer clears when a round completes.", code:"src/lib/server/normal-engine.ts — startRound"},
+ {a:"db", k:"write", t:"currentRoundId set · round state → active", db:["Competition/ModuleRun update"], code:"src/lib/server/normal-engine.ts"}
+], brs:[
+ {q:"Card state:", opts:["Ready","Another round in play","Already played"], arms:{
+  Ready:[{a:"side", k:"effect", t:"The steering button appears", d:"The card flips to IN PLAY (pulsing gold) and the big Next question button unlocks for the turn owner shown on it."}],
+  "Another round in play":[{a:"api", k:"respond", t:"409 ROUND_ACTIVE", d:"The in-play round must complete first — this is the lock that keeps one question on the hall screen at a time."}],
+  "Already played":[{a:"api", k:"respond", t:"409 ROUND_COMPLETE", d:"A finished round is history: its asked/target is full and its questions will not redraw."}]}}
+], foot:"Out-of-order starts are legal — any ready round may go first (the operator's own concept)."},
+
+{id:"normal-openturn", cat:"Normal", name:"Next question (open turn)", who:"HOST · Cockpit", steps:[
+ {a:"user", k:"trigger", t:"Next question → [school]", d:"The button names the school the server will give the turn to."},
+ {a:"eng", k:"logic", t:"Rotation: next school after the last owner", d:"Schools ordered by code; owner = schools[(idx+1) % n] after a correct answer — or an explicit owner for host-assigned questions.", code:"src/lib/server/normal-engine.ts — openTurn (339-355)"},
+ {a:"eng", k:"logic", t:"Draw a random unused question", d:"From the round list first, falling back to the shared pool; asked questions never redraw within the event. Turn lands in SELECTED/TURN_PREP with the private answer visible to staff only.", db:["NormalTurn insert"], code:"src/lib/server/normal-engine.ts"},
+ {a:"side", k:"effect", t:"Every screen learns the turn owner", d:"The desk of the owner gets YOUR TURN styling; the projector frames the pending question; other desks show whose turn it is."}
+], foot:"Swap question (host-only picker) and host-assign exist for corrections."},
+
+{id:"normal-ask", cat:"Normal", name:"Ask question (publish)", who:"HOST · Cockpit", steps:[
+ {a:"user", k:"trigger", t:"Ask question (gold)", d:"Only while a turn is SELECTED/TURN_PREP and a question is assigned."},
+ {a:"eng", k:"logic", t:"PUBLISHED → ANSWERING with a server deadline", d:"answerDeadline = now + directSeconds from the rulebook. The timer is authoritative server-side: pausing stores pausedRemainingMs, reset recomputes the deadline.", db:["NormalTurn update state/deadline"], code:"src/lib/server/normal-engine.ts — publish"},
+ {a:"side", k:"effect", t:"The whole hall sees the same question", d:"Desks, projector and cockpit render the public prompt (never the answer); the owner desk gets the answer timer ring. Host can pause/resume/reset the clock and end passing early."}
+], foot:"Timers survive a dead host tab — the deadline is absolute, not ticked."},
+
+{id:"normal-correct", cat:"Normal", name:"Verdict: correct", who:"HOST · verdict bar", steps:[
+ {a:"user", k:"trigger", t:"Correct", d:"One of four verdict buttons (correct / wrong / pass / timeout) plus ghost void."},
+ {a:"eng", k:"logic", t:"Score +normalCorrect from the rulebook", d:"Points come ONLY from the rulebook (B16): basePoints = normalCorrect. The attempt closes with pointsDelta and the turn state → CLOSED.", db:["NormalAttempt update","ScoreFact insert"], code:"src/lib/server/normal-engine.ts"},
+ {a:"db", k:"write", t:"ScoreFact — the append-only ledger", d:"Scores are never a mutable column: every point in the hall is a recorded fact with school, turn, attempt and delta.", db:["ScoreFact insert"]},
+ {a:"side", k:"effect", t:"Reveal the answer", d:"A gold reveal block appears (B17 fix — the old in-bar button was unreachable when CLOSED). Reveal puts the answer on every screen; then Next question rotates the turn."}
+], foot:"Reveal path verified end-to-end in the demo recording."},
+
+{id:"normal-wrong", cat:"Normal", name:"Verdict: wrong → the pass chain", who:"HOST · verdict bar → pass panel", steps:[
+ {a:"user", k:"trigger", t:"Wrong", d:"−incorrectPenalty for the attempt; the turn moves to PASS_PENDING."},
+ {a:"eng", k:"logic", t:"PASS_PENDING — the host steers, never random", d:"Recipient buttons list schools that have NOT attempted this question; attempted ones render struck-through."},
+ {a:"api", k:"gate", t:"choosePassRecipient", d:"The chosen school gets secondsGiven = passSeconds (HALF of directSeconds under the standard policy) for HALF the points.", code:"src/lib/server/normal-engine.ts — choosePassRecipient", db:["NormalAttempt insert (answering)","NormalTurn update activeSchoolId/deadline"]}
+], brs:[
+ {q:"Recipient outcome:", opts:["Correct (half points)","Timeout — auto-pass onward","End passing & reveal"], arms:{
+  "Correct (half points)":[{a:"db", k:"write", t:"+normalCorrect/2 as a new ScoreFact", d:"fixed_half: the pass award model. The demo shows +5 from a 10-point book.", db:["ScoreFact insert"]}],
+  "Timeout — auto-pass onward":[{a:"eng", k:"logic", t:"The rotation continues automatically", d:"A timeout auto-passes to the next school in rotation with the floored time (never below minimumTimerSeconds)."}],
+  "End passing & reveal":[{a:"eng", k:"logic", t:"endPassingAndReveal()", d:"Voids any in-flight attempt (no points, history kept) and jumps straight to REVEALED — the host closes a dead question.", code:"src/lib/server/normal-engine.ts — endPassingAndReveal (886-910)"}]}}
+], foot:"Time-distribution law: 1st FULL, each next HALF, floored at the minimum."},
+
+{id:"normal-timeout", cat:"Normal", name:"Verdict: timeout (auto-pass)", who:"HOST (or the deadline itself)", steps:[
+ {a:"eng", k:"async", t:"The server deadline passes", d:"Timeouts are recognized server-side — a desk that never answers, or a host pressing Timeout, take the same path."},
+ {a:"eng", k:"logic", t:"Auto-pass down the rotation", d:"No host decision needed: the next unattempted school receives the floored half-time offer. PASS_PENDING only when a host pass needs steering.", db:["NormalAttempt update (timeout)"], code:"src/lib/server/normal-engine.ts — verdict(timeout)"},
+ {a:"side", k:"effect", t:"Desks see the pass ripple", d:"Each receiving desk re-arms with its own shorter countdown; the scoreboard shows no penalty for a timeout itself."}
+], foot:"Void (host void) exists for broken questions: no points, no pass, answer still revealed."},
+
+{id:"normal-reveal", cat:"Normal", name:"Reveal the answer", who:"HOST · steering area (B17)", steps:[
+ {a:"user", k:"trigger", t:"Reveal the answer (gold block)", d:"Appears in BOTH the mid-round and all-rounds-complete branches — the last question of the last round closes and completes together (the case that hid the old button)."},
+ {a:"eng", k:"gate", t:"Only a CLOSED turn can reveal", d:"revealAnswer() picks the latest CLOSED turn; revealing before passing ends is impossible by state machine.", code:"src/lib/server/normal-engine.ts — revealAnswer (919-925)", db:["NormalTurn update → REVEALED"]},
+ {a:"side", k:"effect", t:"Answer public on every screen", d:"Desks show the answer card; the projector flips to the answer layout; the cockpit shows the private explanation for the host to read out."}
+], foot:"Batch 17 bug fix — see agent-ctx/17-batch-17-final.md."},
+
+{id:"normal-complete", cat:"Normal", name:"All rounds complete → proceed to Rapid", who:"HOST · Cockpit", steps:[
+ {a:"eng", k:"logic", t:"roundsComplete = every enabled round asked out", d:"The pointer clears (no auto-advance at round level either). Participants see the section-finished notice on their desks."},
+ {a:"user", k:"trigger", t:"Proceed to Rapid Quiz", d:"The cockpit offers it only now — never before. Add another round is the alternative for bonus questions.", code:"src/components/normal-cockpit.tsx — startRapidAfterRounds()"},
+ {a:"db", k:"write", t:"QUICK module prepared · Rapid tab appears", d:"The launch op startRound(moduleType:QUICK) prepares the module; the Rapid cockpit then offers Prepare → Start.", db:["ModuleRun update"]}
+], foot:"openTurn after completion → 409 ROUNDS_COMPLETE."},
+
+/* ============ RAPID ============ */
+{id:"rapid-start", cat:"Rapid", name:"Prepare + start the rapid run", who:"HOST · Rapid tab", steps:[
+ {a:"user", k:"trigger", t:"Prepare → Start (all schools simultaneously)", d:"The rulebook (4 fields) is read back as a read-only summary; the run only starts from a prepared state."},
+ {a:"eng", k:"logic", t:"Build the set + per-school permutations", d:"quickQuestions published questions form the set; every school gets its own immutable shuffled order (QuickAssignment.permutation). One shared deadline = now + quickTotalSec.", db:["QuickRun insert","QuickAssignment ×n"], code:"src/lib/server/quick-engine.ts — prepare/start"},
+ {a:"side", k:"effect", t:"Every desk arms at once", d:"Desks show their own question 1 with the shared countdown; the host console shows live progress averages and per-school online status (REAL DeviceLease presence — the old online:true hardcode is gone)."}
+], foot:"Restart and Abort exist for re-runs and cancellations (audited)."},
+
+{id:"rapid-submit", cat:"Rapid", name:"Desk answers a rapid question", who:"SCHOOL desk · /lobby", steps:[
+ {a:"user", k:"trigger", t:"Pick an option → Next (or Pass)", d:"Options arm on first tap; NEXT commits. Pass = explicit skip, no penalty. No confirm step — speed is the game."},
+ {a:"client", k:"request", t:"quick.submit in the command envelope", pay:{t:"POST /api/competitions/:id/quick", b:'{\n  "requestId": "uuid",\n  "payload": {\n    "command": "quick.submit",\n    "questionId": "…",\n    "optionId": "b"   // null = pass\n  }\n}'}},
+ {a:"api", k:"gate", t:"SCHOOL role + assignment + run active", d:"NO_ASSIGNMENT / RUN_NOT_ACTIVE guards; optionId maps to the stored order via charCodeAt (quick-engine.ts:455-458)."},
+ {a:"db", k:"write", t:"QuickResponse (unique per run+school+question)", db:["QuickResponse insert"], code:"src/lib/server/quick-engine.ts — submitQuick (418-490)"},
+ {a:"client", k:"respond", t:"Next question in THIS school's order", d:"The desk advances its own index — desks can be on different questions at the same moment, by design."}
+], brs:[
+ {q:"Submit conditions:", opts:["First submit","Double-tap replay","After finish"], arms:{
+  "First submit":[{a:"side", k:"effect", t:"Host console progress ticks", d:"avgProgress recalculates from assignment currentIndex values on the 1s poll."}],
+  "Double-tap replay":[{a:"eng", k:"logic", t:"Idempotent: the original receipt returns", d:"replayed:true, accepted:<original> — the unique (runId, requestId) constraint makes double-scoring impossible (quick-engine.ts:437)."}],
+  "After finish":[{a:"api", k:"respond", t:"RUN_NOT_ACTIVE / DEADLINE_PASSED", d:"Submissions after the shared clock stops are refused — late answers never count."}]}}
+], foot:"onTime is recorded server-side at ingress (receivedAt vs deadline)."},
+
+{id:"rapid-finish", cat:"Rapid", name:"Host finishes the run", who:"HOST · Rapid tab", steps:[
+ {a:"user", k:"trigger", t:"Finish (close at time)", d:"Also fires automatically when the shared deadline passes."},
+ {a:"eng", k:"logic", t:"Grade against the answer key", d:"fillStats() folds the response ledger: correct (optionId matches the key), wrong, passed, left unanswered. The key NEVER travelled to any desk.", db:["QuickRun update → finished"], code:"src/lib/server/quick-engine.ts — fillStats (356-395)"},
+ {a:"db", k:"write", t:"ScoreFacts for rapid points", d:"correct×quickCorrect and wrong×quickWrong from the rulebook — appended to the SAME ledger the normal quiz wrote to.", db:["ScoreFact insert ×n"]},
+ {a:"side", k:"effect", t:"Desks show their own tally", d:"Per-school stats card: correct / wrong / passed / left — counts only, never the key."}
+], foot:"Standings combine both modules from the shared ledger."},
+
+/* ============ RESULTS ============ */
+{id:"results-release", cat:"Results", name:"Release results (public revision)", who:"HOST · Results tab", steps:[
+ {a:"user", k:"trigger", t:"Release results", d:"The badge shows withheld until the first release. A note field accompanies the revision."},
+ {a:"eng", k:"gate", t:"Allowed from running → released", d:"Finish is NOT required — interim releases during the event are legal.", code:"src/lib/server/results.ts — releaseResults (252-272)"},
+ {a:"db", k:"write", t:"ResultRelease — an immutable snapshot", d:"revision = previous+1; the JSON freezes rows + category matrix. Corrections = a new revision, never an edit.", db:["ResultRelease insert"]},
+ {a:"side", k:"effect", t:"Public view serves exactly this revision", d:"/results?event=…&public=1 needs no session; staff always see the live computation instead."}
+], foot:"CSV export and print view ride the same data."},
+
+{id:"results-finish", cat:"Results", name:"Finish the event (runtime summary)", who:"HOST · Launch tab", steps:[
+ {a:"user", k:"trigger", t:"Finish → real dialog → confirm", d:"Consequences spelled out + a live elapsed chip. Q4 replaced window.confirm with this dialog."},
+ {a:"db", k:"write", t:"lifecycle → finished · finishedAt · version+1", d:"Unused access codes are expired so nothing outlives the event.", db:["Competition update","AccessCode expireMany"], code:"src/app/api/competitions/[id]/launch/route.ts — endCompetition"},
+ {a:"client", k:"respond", t:"The SAME dialog flips into the runtime summary", d:"Duration (runtimeMs, formatted), schools, normal questions asked, rapid total — with a View results link. Q4.", pay:{t:"POST …/launch { op: endCompetition } →", b:'{\n  "ok": true,\n  "data": { "summary": {\n    "runtimeMs": 438000,\n    "normalQuestions": 4,\n    "rapidQuestions": 10,\n    "schools": 3\n  }}\n}'}}
+], foot:"Finalize / Archive continue the lifecycle afterwards."},
+
+/* ============ SYSTEM ============ */
+{id:"sys-heartbeat", cat:"System", name:"Presence heartbeat (every 5s)", who:"SCHOOL desk · automatic", steps:[
+ {a:"client", k:"async", t:"useHeartbeat POSTs participant.heartbeat", d:"Separate from polls: it carries the latest event revision the desk has APPLIED, not just seen.", pay:{t:"POST /api/competitions/:id/commands", b:'{\n  "requestId": "uuid",\n  "payload": {\n    "command": "participant.heartbeat",\n    "ackedRevision": 17\n  }\n}'}, code:"src/lib/client/hooks.tsx — useHeartbeat (133-158)"},
+ {a:"db", k:"write", t:"DeviceLease.lastSeenAt = now · DeviceAck.ackedRevision upsert", db:["DeviceLease update","DeviceAck upsert"], code:"src/app/api/competitions/[id]/commands/route.ts — heartbeat (75-87)"},
+ {a:"side", k:"effect", t:"Launch Center shows honest device state", d:"online = lastSeenAt within 15s (ONLINE_WINDOW_MS); ackCurrent = ackedRevision ≥ current version — the host sees connected vs acknowledged separately, plus focus-violation signals."}
+], foot:"Presence is computed from data, never asserted."},
+
+{id:"sys-poll", cat:"System", name:"The polling tick itself", who:"every surface · usePolling", steps:[
+ {a:"client", k:"async", t:"tick(): fetch → setData → reschedule", d:"The next timeout is computed AFTER the answer lands: interval × (1 + 20% random jitter). Sixty desks never align into a herd.", code:"src/lib/client/hooks.tsx — usePolling (81-104)"},
+ {a:"client", k:"logic", t:"Hidden tab → idleIntervalMs (8s default)", d:"Visibility is checked per reschedule; a backgrounded console politely slows down."},
+ {a:"client", k:"effect", t:"connected flips on the first failure", d:"The ConnectionPill shows offline and surfaces retry; errors do not clear accumulated data."}
+], foot:"refresh() exists for post-command immediate re-reads."},
+
+{id:"sys-focus", cat:"System", name:"Freeze-lock telemetry", who:"SCHOOL desk · best-effort", steps:[
+ {a:"client", k:"async", t:"visibility + fullscreen + blur listeners", d:"Debounced focus events POST into the device registry (focus_lost / hidden / fullscreen_exited)."},
+ {a:"db", k:"write", t:"DeviceRegistry.focusLastEvent + focusLostCount", db:["DeviceRegistry update"]},
+ {a:"side", k:"effect", t:"Host sees red while recent", d:"focusRecent = a violation within the last 3 minutes; the Launch Center flags it. Honest limitation: a determined participant can defeat browser events — it is a deterrent, documented as such.", code:"src/app/api/competitions/[id]/launch/route.ts — GET (68-90)"}
+], foot:"Deliberately not a hard lock — no fullscreen jail."},
+
+{id:"sys-restore", cat:"System", name:"Reopen the host console (resilience)", who:"HOST · after a tab crash", steps:[
+ {a:"client", k:"logic", t:"Pins: qs.host.event + qs.host.tab", d:"Every selection and tab change persists to localStorage — the console is a view, not a state holder.", code:"src/app/host/page.tsx (69-84)"},
+ {a:"client", k:"async", t:"On load: restore event + tab, show the notice", d:"A one-time Session restored banner explains that clocks and scores were on the server the whole time."},
+ {a:"side", k:"effect", t:"Engine state never noticed", d:"Deadlines are absolute; the rotation, pass chains and rapid clock continued on the desks' own polls while the host tab was gone."}
+], foot:"The demo video demonstrates this contract: the recording never stopped the server."}
+];
+</script>
+<script>
+/* ---------------- API REFERENCE (26 route files, every method) ---------------- */
+QS.api = [
+ {m:"GET",  p:"/api/auth/login", auth:"cookie (returns me)", d:"Session probe used by useMe() — returns the caller or null. Not a login.", f:"api/auth/login/route.ts"},
+ {m:"POST", p:"/api/auth/login", auth:"public (throttled)", d:"Credentials OR via-token login. scrypt verify; issues qs_session (12h sliding).", f:"api/auth/login/route.ts"},
+ {m:"GET",  p:"/api/auth/door", auth:"public · no-store", d:"{hostActive, me} — the landing-page registry (Q1).", f:"api/auth/door/route.ts"},
+ {m:"POST", p:"/api/auth/logout", auth:"session", d:"Refuses with EVENT_RUNNING while a managed event runs; otherwise revokes the session.", f:"api/auth/logout/route.ts"},
+ {m:"GET",  p:"/api/join", auth:"public", d:"Open events list + live code preview (debounced, read-only).", f:"api/join/route.ts"},
+ {m:"POST", p:"/api/join", auth:"public", d:"Redeem a bound code → SCHOOL session + lease. INVALID_STATE unless prepared/lobby/running/paused.", f:"api/join/route.ts"},
+ {m:"GET",  p:"/api/competitions", auth:"session", d:"Role-filtered event list (OWNER sees all; staff see memberships).", f:"api/competitions/route.ts"},
+ {m:"POST", p:"/api/competitions", auth:"STAFF/OWNER", d:"Create event: 2 modules + 7-round skeleton + HOST membership + audit.", f:"api/competitions/route.ts"},
+ {m:"PATCH", p:"/api/competitions", auth:"member", d:"Rename an event before it runs.", f:"api/competitions/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]", auth:"member (owner: any)", d:"Role-filtered detail snapshot incl. viewer {isStaffView, canControl}.", f:"api/competitions/[id]/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/launch", auth:"HOST/OWNER/JUDGE", d:"Checklist + health + roster + registration counts + QR payload + audit tail.", f:"api/[id]/launch/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/launch", auth:"HOST/OWNER", d:"Ops: prepareEvent · openLobby · closeLobby · startCompetition · startRound · suspend · recover · endCompetition (returns runtime summary) · finalize · abort · archive.", f:"api/[id]/launch/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/commands", auth:"per-command roles", d:"The typed command bus (envelope {requestId, payload}): participant.setReady/heartbeat/focusEvent · competition.setApprovals (owner) · module.reorder · lifecycle commands. Receipts + revision guard.", f:"api/[id]/commands/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/normal", auth:"public read (presenter-like) · session for staff/school", d:"Normal engine snapshot: rounds, current turn, questionPublic (answer NEVER included), scoreboard, viewer flags.", f:"api/[id]/normal/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/normal", auth:"HOST/OWNER (judge: recommend)", d:"normal.* commands: startRound · openTurn · hostAssignQuestion · publish · start/pause/resume/resetTimer · verdict · choosePassRecipient · endPassingAndReveal · reveal · setQuestionLimit.", f:"api/[id]/normal/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/quick", auth:"session (school sees own view; staff see all)", d:"Quick snapshot: run state, own current question (never the key), stats, presence.", f:"api/[id]/quick/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/quick", auth:"SCHOOL submit · HOST/OWNER control", d:"quick.prepare/start/finish/abort/restart (host) · quick.submit (school, idempotent).", f:"api/[id]/quick/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/authoring", auth:"HOST/OWNER/JUDGE", d:"Full authoring state: questions, rounds, categories, media.", f:"api/[id]/authoring/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/authoring", auth:"HOST/OWNER", d:"Ops: createQuestion · updateQuestion · retire/deleteQuestion · setQuestionStatus · publishAllQuestions · assignQuestionRound · update/duplicate/delete/reorderRound · category + media ops.", f:"api/[id]/authoring/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/ruleset", auth:"HOST/OWNER/JUDGE", d:"Rulebook state + missingFields + pack catalogue.", f:"api/[id]/ruleset/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/ruleset", auth:"split (owner finals)", d:"writeValues · transition (validated/approved/locked) · applyPack.", f:"api/[id]/ruleset/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/schools", auth:"member", d:"Roster with lobby states, leases, registry.", f:"api/[id]/schools/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/schools", auth:"HOST/OWNER", d:"op importSchools (roster paste) · op generateSchoolCodes (bound, single-use).", f:"api/[id]/schools/route.ts"},
+ {m:"PUT",  p:"/api/competitions/[id]/schools", auth:"HOST/OWNER", d:"Edit a school before devices join.", f:"api/[id]/schools/route.ts"},
+ {m:"PATCH", p:"/api/competitions/[id]/schools", auth:"HOST/OWNER", d:"Eligibility toggle.", f:"api/[id]/schools/route.ts"},
+ {m:"DELETE", p:"/api/competitions/[id]/schools", auth:"HOST/OWNER", d:"Remove a school (only before start).", f:"api/[id]/schools/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/codes", auth:"HOST/OWNER/JUDGE (+PRESENTER variant)", d:"The code sheet for the billboard.", f:"api/[id]/codes/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/codes", auth:"HOST/OWNER", d:"Issue walk-in codes / replace a device binding.", f:"api/[id]/codes/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/devices", auth:"HOST/OWNER/JUDGE", d:"Device registry + leases.", f:"api/[id]/devices/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/devices", auth:"HOST/OWNER", d:"Revoke/replace devices.", f:"api/[id]/devices/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/results", auth:"staff full · others released-only · ?public=1", d:"Computed standings + release state (+ ?csv=1 export).", f:"api/[id]/results/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/results", auth:"HOST/OWNER", d:"op release (immutable revision) · op correctKey.", f:"api/[id]/results/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/stats", auth:"member", d:"Read-model stats for dashboards.", f:"api/[id]/stats/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/news", auth:"member", d:"Event news items.", f:"api/[id]/news/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/news", auth:"HOST/OWNER", d:"Publish a news item.", f:"api/[id]/news/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/pack", auth:"HOST/OWNER", d:"Export the question pack (JSON).", f:"api/[id]/pack/route.ts"},
+ {m:"POST", p:"/api/competitions/[id]/pack", auth:"HOST/OWNER", d:"Import a pack (questions land in the pool).", f:"api/[id]/pack/route.ts"},
+ {m:"GET/POST", p:"/api/competitions/[id]/media", auth:"HOST/OWNER", d:"List/upload media assets (size + type gates).", f:"api/[id]/media/route.ts"},
+ {m:"GET",  p:"/api/competitions/[id]/questions", auth:"member", d:"Question list view for staff surfaces.", f:"api/[id]/questions/route.ts"},
+ {m:"GET",  p:"/api/media/[id]", auth:"public (scoped)", d:"Serve a media asset file from storage/media.", f:"api/media/[id]/route.ts"},
+ {m:"GET",  p:"/api/users", auth:"OWNER", d:"Accounts + loginToken state for the owner panel.", f:"api/users/route.ts"},
+ {m:"PATCH", p:"/api/users", auth:"OWNER", d:"Edit account · reset password (credentials link shown once) · rotateLoginToken (old via-links die).", f:"api/users/route.ts"},
+ {m:"GET",  p:"/api/admin/audit", auth:"OWNER", d:"Audit ledger feed for the admin page.", f:"api/admin/audit/route.ts"},
+ {m:"GET",  p:"/api/admin/health", auth:"OWNER", d:"Service health probe.", f:"api/admin/health/route.ts"},
+ {m:"GET",  p:"/api/site", auth:"public", d:"Editable site copy (hero title, join line).", f:"api/site/route.ts"},
+ {m:"GET",  p:"/api/public/results", auth:"public", d:"Public released-results index for the landing links.", f:"api/public/results/route.ts"},
+ {m:"GET",  p:"/api", auth:"public", d:"Scaffold hello-world (vestigial — safe to delete).", f:"api/route.ts"}
+],
+
+/* ---------------- DATA MODEL (28 models) ---------------- */
+QS.models = [
+ {n:"User", r:"Identity", d:"username · scrypt hash · platformRole OWNER/STAFF/PRESENTER/SCHOOL · canProvision · loginToken (rotatable via-links).", tag:"core"},
+ {n:"AuthSession", r:"Session", d:"SHA-256 tokenHash · 12h sliding expiresAt · lastSeenAt. Sliding refresh happens in getSession() per request.", tag:"core"},
+ {n:"Competition", r:"Event root", d:"code · lifecycle draft→prepared→lobby→running→paused→finished→finalized→released (aborted) · approvals JSON · version (the revision counter) · startedAt/finishedAt.", tag:"engine"},
+ {n:"Membership", r:"Event roles", d:"Per-event HOST/JUDGE/SCHOOL/PRESENTER/OWNER + schoolId for SCHOOL. The platform OWNER implicitly qualifies for OWNER wanted-lists (B17).", tag:"core"},
+ {n:"School", r:"Roster", d:"Imported row · code · eligible · registeredAt. Identity is assigned by code redemption, never typed.", tag:"core"},
+ {n:"SchoolLobbyState", r:"Desk", d:"ready + readyAt per school — the We are ready button.", tag:"ops"},
+ {n:"DeviceLease", r:"Presence", d:"lastSeenAt per active device — online means within 15s. Presence truth for rapid + rosters.", tag:"ops"},
+ {n:"ModuleRun", r:"Sections", d:"NORMAL/QUICK per event with order + state (pending → prepared/active → finished/aborted).", tag:"engine"},
+ {n:"Question", r:"Bank", d:"type/format/prompt(+Np)/answer(+Np) · options JSON + correctIndex (rapid) · roundId (null = pool) · status draft/published/retired · media links.", tag:"core"},
+ {n:"AuditLog", r:"Ledger", d:"Append-only action log with actor, entity, detail JSON, ok flag. Read by /admin and the Launch Center.", tag:"ops"},
+ {n:"Ruleset", r:"Rules", d:"config JSON of the ten rule fields · status draft/validated/approved/locked · owner-only approval gate (both books).", tag:"engine"},
+ {n:"Category", r:"Bank", d:"Question categories for filters and the results matrix.", tag:"ops"},
+ {n:"MediaAsset", r:"Content", d:"Uploaded files with kind/size; bytes live in storage/media.", tag:"ops"},
+ {n:"QuestionMedia", r:"Content", d:"Join question↔media with caption + ord.", tag:"ops"},
+ {n:"RoundConfig", r:"Rounds", d:"Per-round title/desc/type/ord/enabled + config JSON (questionCount, desc) — the bookshelf stacks and cockpit cards.", tag:"engine"},
+ {n:"RoundCategory", r:"Rounds", d:"Optional round↔category links (legacy selection modes).", tag:"vestigial"},
+ {n:"NormalTurn", r:"Engine state", d:"The turn machine: SELECTED→TURN_PREP→PUBLISHED→ANSWERING→ADJUDICATION→PASS_PENDING→CLOSED→REVEALED · owner/active school · answerDeadline · pausedRemainingMs · passOrdinal.", tag:"engine"},
+ {n:"NormalAttempt", r:"Engine state", d:"Per-school attempt on a turn: outcome · secondsGiven · pointsDelta · judgeRecommendation.", tag:"engine"},
+ {n:"ScoreFact", r:"Ledger", d:"THE score ledger — append-only facts. Standings are always computed, never stored as mutable totals.", tag:"ledger"},
+ {n:"CommandReceipt", r:"Idempotency", d:"requestId uniqueness — replays return the original result instead of executing twice.", tag:"ops"},
+ {n:"DeviceAck", r:"Presence", d:"ackedRevision per school — what the desk has APPLIED (vs seen).", tag:"ops"},
+ {n:"AccessCode", r:"Join", d:"codeHmac (lookup) + codePlain (billboard display) · bound schoolId · status issued/redeemed/revoked/expired · single-use.", tag:"core"},
+ {n:"DeviceRegistry", r:"Trust", d:"Device identity + focus telemetry (focusLostCount, focusLastEvent JSON).", tag:"ops"},
+ {n:"QuickRun", r:"Engine state", d:"One rapid run: questionSet JSON · shared deadline · state pending→ready→active→finished/aborted.", tag:"engine"},
+ {n:"QuickAssignment", r:"Engine state", d:"Per-school immutable permutation + currentIndex — desks play different orders.", tag:"engine"},
+ {n:"QuickResponse", r:"Ledger", d:"Committed answer/pass per (run, school, question): optionId (null=pass) · kind · receivedAt · onTime · requestId.", tag:"ledger"},
+ {n:"ResultRelease", r:"Ledger", d:"Immutable released snapshot: revision · rows + category matrix JSON · releasedBy · note.", tag:"ledger"},
+ {n:"SiteSetting", r:"Content", d:"Editable public copy (hero, join line).", tag:"ops"}
+],
+
+/* ---------------- FAILURE CATALOG ---------------- */
+QS.failures = [
+ {c:"UNAUTHENTICATED", s:"401", w:"every authed route", d:"No/invalid session cookie.", cl:"Surfaces show their signed-out state (landing, TerritoryScreen on /host).", r:"Sign in again; sessions are revoked on handover."},
+ {c:"BAD_ORIGIN", s:"403", w:"all POST routes — sameOrigin()", d:"Sec-Fetch-Site indicates a cross-site post (CSRF shape).", cl:"Toast: security check blocked — refresh and retry.", r:"Always same-origin; never curl a POST without an Origin header."},
+ {c:"BAD_CREDENTIALS", s:"401", w:"api/auth/login POST", d:"Wrong username or scrypt mismatch.", cl:"Inline form error (localized).", r:"Check credentials in docs/HANDOVER-PROMPT.md (never hardcoded here)."},
+ {c:"THROTTLED", s:"429", w:"api/auth/login POST (line 81)", d:"Too many attempts from this client.", cl:"Friendly wait message.", r:"Pause, then retry."},
+ {c:"BAD_LINK", s:"401", w:"login via-token", d:"Rotated or unknown loginToken.", cl:"Error on /login.", r:"Owner re-issues the link (rotate makes old ones die)."},
+ {c:"PASSWORD_LOGIN_DISABLED", s:"403", w:"login", d:"SCHOOL/JUDGE account attempted password login.", r:"These roles exist only through code redemption — by design."},
+ {c:"EVENT_RUNNING", s:"409", w:"api/auth/logout POST", d:"Sign-out while a managed event is running/paused.", cl:"Button already disabled; server is the real lock.", r:"Finish the event first."},
+ {c:"FORBIDDEN_NOT_MEMBER", s:"403", w:"requireRole()", d:"No membership on this event (platform OWNER excepted for OWNER lists — B17).", r:"Get a membership or sign in as the owner."},
+ {c:"FORBIDDEN_ROLE", s:"403", w:"requireRole()", d:"Role not in the wanted list for this action.", r:"Check the role map in the Execution flows."},
+ {c:"VALIDATION", s:"400", w:"everywhere", d:"Malformed input (missing requestId/op, bad shapes).", r:"Usually a client bug — check the envelope."},
+ {c:"NOT_FOUND", s:"404", w:"resolvers", d:"Unknown event/code/turn.", r:"Refresh; the event may have been deleted."},
+ {c:"INVALID_STATE", s:"409", w:"lifecycle + engine guards", d:"Out-of-order transition (e.g. openLobby from running, codes after closure).", cl:"Toast names the current state.", r:"Follow the lifecycle; the UI usually hides illegal actions."},
+ {c:"CHECKLIST_INCOMPLETE", s:"409", w:"launch prepareEvent", d:"A hard gate failed (banks/rules/approvals).", cl:"The refusal lists every failed item.", r:"Fix on Setup/Rules tabs; re-checked on the 2s poll."},
+ {c:"APPROVALS_MISSING", s:"409", w:"assertStartGates()", d:"One of the four approvals is off at start time.", r:"Owner flips the switches (Setup tab)."},
+ {c:"RULES_NOT_APPROVED", s:"409", w:"assertStartGates()", d:"Rulebook not approved/locked at start.", r:"Owner approves both books (Rules tab)."},
+ {c:"NOT_ALL_REGISTERED", s:"409", w:"cmdSetApprovals", d:"schoolsRegistered=on with schools unregistered.", cl:"The host UI offers the audited force-accept.", r:"Wait for redemptions or force-accept (recorded)."},
+ {c:"NO_ROSTER", s:"409", w:"cmdSetApprovals", d:"Registration approval with an empty roster.", r:"Import schools first."},
+ {c:"REGISTRATION_CLOSED", s:"409", w:"code generation", d:"Codes requested after the registration approval.", r:"Revoke the approval or accept the roster as-is."},
+ {c:"CODE_INVALID", s:"401", w:"join redeem", d:"Failed the code shape/lookup.", cl:"Fill-board warning strip.", r:"Re-read the billboard code."},
+ {c:"DUPLICATE_CODE", s:"409", w:"event create", d:"Event code already used.", r:"Pick another code."},
+ {c:"ROUND_ACTIVE", s:"409", w:"normal.startRound", d:"Another round is in play (Q5 lock).", cl:"Sibling cards render locked.", r:"Finish the current round first."},
+ {c:"ROUND_COMPLETE", s:"409", w:"normal.startRound", d:"Restarting a played round.", r:"Rounds never return — add a new round if needed."},
+ {c:"ROUNDS_COMPLETE", s:"409", w:"normal.openTurn", d:"No questions left to open.", r:"Proceed to Rapid (the cockpit offers it)."},
+ {c:"ROUND_IN_USE", s:"409", w:"authoring round ops", d:"Editing a round while its module runs.", r:"Round editing is pre-start only (or when module idle)."},
+ {c:"NO_ACTIVE_TURN · TURN_OPEN · NOT_YOUR_TURN · ALREADY_TRIED · NO_ATTEMPT", s:"409", w:"normal engine verdict/timer guards", d:"Turn-machine misuse: verdict with no open turn, answering twice, foreign school, etc.", r:"The UI gates these; usually a race — the 1s snapshot resyncs."},
+ {c:"DEADLINE_PASSED · STALE_QUESTION", s:"409", w:"normal timers / rapid submit", d:"Action against an expired deadline.", r:"Timeouts auto-pass; late rapid answers never count."},
+ {c:"TILE_TAKEN · NOT_SELECTING", s:"409", w:"legacy selection mode", d:"Tile-selection guards (rounds play direct today).", r:"Vestigial paths — see Coverage."},
+ {c:"RUN_ACTIVE · RUN_NOT_ACTIVE · NO_ASSIGNMENT", s:"409", w:"quick engine", d:"Run state misuse or missing school assignment.", r:"Prepare → Start before submits; check the assignment exists."},
+ {c:"RULESET_LOCKED", s:"409", w:"ruleset writes", d:"Editing a locked book.", r:"By design — rules are frozen from start."},
+ {c:"OFFICIAL_GATES_MISSING", s:"409", w:"competition service", d:"Official-mode gate aggregation.", r:"Same fixes as APPROVALS_MISSING."},
+ {c:"MEDIA_TOO_LARGE · MEDIA_DANGEROUS · MEDIA_READ_FAILED · BAD_STORAGE_KEY", s:"4xx", w:"media service", d:"Upload guards (size/type/storage).", r:"Compress or convert the asset."},
+ {c:"PACK_INVALID · PACK_UNKNOWN · BANK_INVALID", s:"4xx", w:"question pack import", d:"Pack shape validation.", r:"Fix the JSON pack (format in docs/QUESTION_PACK_FORMAT.md)."},
+ {c:"SCHOOL_HAS_HISTORY", s:"409", w:"school delete", d:"Removing a school that already played.", r:"Eligibility toggle instead of deletion."},
+ {c:"UNKNOWN_COMMAND · UNKNOWN_OP · BAD_OPTION · WRONG_MODULE", s:"400", w:"command/op dispatch", d:"Typos in command names or module mismatch.", r:"Client bug — check the op spelling against this guide's API table."},
+ {c:"INTERNAL", s:"500", w:"catch-all", d:"Unexpected exception.", cl:"Generic error toast; page errors land in dev.log.", r:"Read dev.log tail; restart dev server if the Prisma client is stale (see System failures)."}
+],
+
+QS.sysfailures = [
+ {c:"Stale Turbopack cache", d:"Styles or data look old after edits.", r:"Kill next processes, rm -rf .next, restart the daemonized dev server (exact command in docs/HANDOVER-PROMPT.md)."},
+ {c:"Stale Prisma client", d:"New schema field 500s with PrismaClientValidationError.", r:"bun run db:push (regenerates the client) AND restart the dev server."},
+ {c:"Zombie dev servers", d:"Two servers fight for :3000; polling hits the old one.", r:"pgrep next / kill, keep ONE instance; logs in dev.log."},
+ {c:"Zombie browser tab", d:"A closed-but-alive console tab keeps polling a deleted event.", r:"Revoke sessions (they die with the cookie) or close the tab; harmless to data."},
+ {c:"Preview edge caching", d:"The public preview URL serves stale HTML.", r:"Always verify against localhost:3000 directly."},
+ {c:"SQLite WAL growth", d:"Long recording/testing sessions grow the -wal file.", r:"Occasional checkpoint via a clean shutdown; WAL is the intended mode."},
+ {c:"Hydration warning on /results?public=1", d:"toLocaleString() SSR/CSR mismatch once data lands.", r:"Benign — React recovers; noted in B17 docs."},
+ {c:"Load testing", d:"NEVER flood this sandbox.", r:"Capacity is answered analytically in docs/CAPACITY.md — a hard project rule."}
+];
+</script>
+<script>
+/* ---------------- SOURCE MAP ---------------- */
+QS.files = [
+ {d:"src/app", fs:[
+  {p:"page.tsx", role:"Public landing: door-driven CTAs (Continue vs Participant entry), staff link hidden while a host session lives.", subs:"surface · auth"},
+  {p:"login/page.tsx", role:"The only password form + direct-login links (?via, ?u&p) with immediate URL cleaning + role routing.", subs:"surface · auth"},
+  {p:"join/page.tsx", role:"Fill board: debounced live code preview (never redeems), event picker, redemption → lobby.", subs:"surface · join"},
+  {p:"lobby/page.tsx", role:"THE desk: 1s engine polls, 5s heartbeat, rapid answering UI, focus telemetry, per-school stats. Uses framer-motion.", subs:"surface · engines"},
+  {p:"display/page.tsx", role:"Projector: lobby billboard (QR + codes) and live question view at 1s.", subs:"surface · display"},
+  {p:"host/page.tsx", role:"The console: 8 tabs, event header (elapsed, back-to-events, health dialog), SetupPanel with all four approval switches (B17), session restore pins.", subs:"surface · host"},
+  {p:"owner/page.tsx", role:"Accounts panel: create/reset, sign-in links (via + rotate), per-event oversight.", subs:"surface · owner"},
+  {p:"results/page.tsx", role:"Standings + release management + public released view (?public=1). B17 fixed the first-paint lifecycle crash.", subs:"surface · results"},
+  {p:"access-codes/page.tsx", role:"The billboard schools photograph.", subs:"surface · join"},
+  {p:"admin/page.tsx", role:"Owner ops: health + audit feed (10s poll).", subs:"surface · ops"},
+  {p:"news/page.tsx · design/page.tsx · demo/page.tsx (+ /classic)", role:"News list, design lab, the real-footage demo player + preserved simulation.", subs:"surface · misc"}
+ ]},
+ {d:"src/app/api", fs:[
+  {p:"auth/{login,logout,door}/route.ts", role:"Sessions, the public door registry, the EVENT_RUNNING sign-out lock.", subs:"api · auth"},
+  {p:"join/route.ts", role:"Preview + redemption (bound codes).", subs:"api · join"},
+  {p:"competitions/route.ts + [id]/route.ts", role:"Create (skeleton factory), role-filtered list + detail snapshots.", subs:"api · core"},
+  {p:"[id]/launch/route.ts", role:"Checklist/health GET + every lifecycle op incl. the atomic start and the runtime-summary finish.", subs:"api · lifecycle"},
+  {p:"[id]/commands/route.ts", role:"The typed command bus: envelope, receipts, per-command role gates, heartbeat/acks.", subs:"api · commands"},
+  {p:"[id]/normal/route.ts + quick/route.ts", role:"Engine snapshots + engine commands (public read for the projector, SCHOOL submit for rapid).", subs:"api · engines"},
+  {p:"[id]/authoring · ruleset · schools · codes · pack · questions · news · media", role:"Banks, rulebooks, roster, codes, packs, media.", subs:"api · content"},
+  {p:"[id]/results · stats · devices · users · admin · site · public/results · media/[id] · api/route.ts (vestigial)", role:"Read-models, accounts, ops, public views.", subs:"api · ops"}
+ ]},
+ {d:"src/lib/server", fs:[
+  {p:"normal-engine.ts", role:"Rounds (Q5), turn machine, rotation, no-repeat draw, timers, verdicts, pass chain, reveal. Round descriptions feed the cockpit cards.", subs:"engine"},
+  {p:"quick-engine.ts", role:"Runs, permutations, submits (idempotent), grading, REAL presence.", subs:"engine"},
+  {p:"ruleset.ts", role:"The ten rule fields, STANDARD_POLICY fallback, owner approval gate (both books).", subs:"engine"},
+  {p:"competition.ts", role:"resolveCompetition, requireRole (platform-OWNER bypass, B17), snapshots, setupChecklist, assertStartGates, lifecycle + approval commands, ONLINE_WINDOW_MS.", subs:"engine · core"},
+  {p:"access-codes.ts", role:"HMAC codes, redemption, registry, generation guards.", subs:"engine"},
+  {p:"auth.ts", role:"getSession (sliding), audit(), sameOrigin.", subs:"core"},
+  {p:"event-users.ts", role:"Device users from codes, session issuing.", subs:"core"},
+  {p:"receipts.ts", role:"CommandReceipt dedup.", subs:"ops"},
+  {p:"authoring.ts", role:"Bookshelf ops incl. QUICK option validation.", subs:"content"},
+  {p:"results.ts", role:"computeResults, releaseResults (immutable revisions), CSV.", subs:"results"},
+  {p:"media.ts · question-pack.ts · rule-packs.ts · stats.ts · news.ts · site-content.ts", role:"Files, packs, presets, read-models, editable copy.", subs:"content"}
+ ]},
+ {d:"src/lib (client + shared)", fs:[
+  {p:"client/hooks.tsx", role:"usePolling (jitter, hidden-tab idle), useHeartbeat (acks), useMe, LanguageProvider (useSyncExternalStore to avoid hydration mismatch).", subs:"client"},
+  {p:"client/api.ts", role:"The {requestId, payload} envelope, ApiCallError, localized error mapping.", subs:"client"},
+  {p:"client/use-role-redirect.ts", role:"Effect-based role routing.", subs:"client"},
+  {p:"auth-crypto.ts", role:"qs_session cookie name, SESSION_TTL, scrypt hash/verify.", subs:"shared"},
+  {p:"types.ts · i18n.ts · utils.ts", role:"DTOs, EN/NE dictionary, cn().", subs:"shared"}
+ ]},
+ {d:"src/components", fs:[
+  {p:"shell.tsx", role:"AppHeader/AppFooter, Brand, ConnectionPill, ConsoleLink, SignOutButton (phrase + EVENT_RUNNING).", subs:"ui"},
+  {p:"launch-center.tsx", role:"The single control card: prepare→lobby→start→finish with dialogs, QR, roster telemetry, audit tail.", subs:"ui · host"},
+  {p:"normal-cockpit.tsx", role:"Round cards, steering, verdict bar, pass panel, reveal block (B17), judge recommends, scoreboard.", subs:"ui · host"},
+  {p:"quick-cockpit.tsx", role:"Rapid rulebook summary, prepare/start/finish, live progress, presence list.", subs:"ui · host"},
+  {p:"rules-editor.tsx", role:"Both rulebooks side by side + packs.", subs:"ui · host"},
+  {p:"authoring-ui.tsx", role:"THE bookshelf: stacks, HTML5 drag, eye toggle, publish-all per tab.", subs:"ui · host"},
+  {p:"results-panel.tsx · stats-dashboard.tsx · news-manager.tsx · device-pulse.tsx · states.tsx · nepal-* · curious-brain-hero.tsx", role:"Results management, charts-adjacent stats, news, presence viz, empty/error states, identity art.", subs:"ui"}
+ ]},
+ {d:"config · data · docs", fs:[
+  {p:"prisma/schema.prisma", role:"28 models — the engine state IS here.", subs:"data"},
+  {p:"db/custom.db (+ -wal/-shm)", role:"SQLite in WAL mode. Never edit directly; scripts under tmp-scripts show safe access.", subs:"data"},
+  {p:"next.config.ts", role:"standalone output · ignoreBuildErrors (legacy) · strict mode off.", subs:"config"},
+  {p:"Caddyfile", role:":443 → :3000 reverse proxy + XTransformPort passthrough (unused by QuizSchool).", subs:"config"},
+  {p:".env", role:"DATABASE_URL pointing at db/custom.db.", subs:"config"},
+  {p:"package.json", role:"bun scripts: dev (:3000) · lint · db:push/generate/migrate/reset. NEVER bun run build here.", subs:"config"},
+  {p:"docs/ · agent-ctx/ · tmp-scripts/", role:"HANDOFF, CAPACITY, OPERATOR_GUIDE, DEVLOG, batch records, verify suites (batch13/15).", subs:"docs"}
+ ]}
+];
+
+/* ---------------- REAL SNIPPETS (read this batch) ---------------- */
+QS.snippets = [
+ {id:"sn-envelope", file:"src/lib/client/api.ts", fn:"apiPost()", code:
+`export async function apiPost<T>(url, payload, opts) {
+  const envelope: CommandEnvelope = {
+    requestId: crypto.randomUUID(),
+    expectedRevision: opts?.expectedRevision,
+    payload,
+  }
+  const res = await fetch(url, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(envelope),
+  })
+  return parse<T>(res)   // throws ApiCallError on {error:{code,message}}
+}`, why:"Every mutation in the app funnels through this one envelope. If you add a button, it already gets idempotency and revision-guarding for free."},
+ {id:"sn-poll", file:"src/lib/client/hooks.tsx", fn:"usePolling — the reschedule loop", code:
+`const tick = async () => {
+  try {
+    const d = await fetcherRef.current()
+    setData(d); setError(null); setConnected(true)
+  } catch (e) { /* …connected=false */ }
+  finally {
+    const hidden = document.hidden
+    const base = hidden ? idleIntervalMs : intervalMs
+    const jitter = base + Math.random() * base * 0.2   // no thundering herd
+    timer = setTimeout(tick, jitter)
+  }
+}`, why:"Polling is rescheduled AFTER each answer with jitter; a hidden tab decays to 8s. Change cadences via the intervalMs props at the call sites, not here."},
+ {id:"sn-heartbeat", file:"src/lib/client/hooks.tsx", fn:"useHeartbeat", code:
+`const beat = () => {
+  fetch(url, {
+    method: "POST", credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      requestId: crypto.randomUUID(),
+      payload: { command: "participant.heartbeat", ackedRevision },
+    }),
+  }).catch(() => {})
+}`, why:"Presence is a command, not a ping: it carries the revision the desk has APPLIED — that is what the host's acknowledged column means."},
+ {id:"sn-reqrole", file:"src/lib/server/competition.ts", fn:"requireRole — the B17 platform-owner bypass", code:
+`if (roles.length === 0) {
+  // the platform OWNER implicitly holds the event OWNER role everywhere;
+  // only satisfies wanted-lists that already include "OWNER".
+  if (wanted.includes("OWNER")) {
+    const u = await db.user.findUnique({
+      where: { id: userId },
+      select: { platformRole: true, canProvision: true },
+    })
+    if (u?.platformRole === "OWNER" && u.canProvision) return { ok: true, schoolId }
+  }
+  return { ok: false, code: "FORBIDDEN_NOT_MEMBER", … }
+}`, why:"Before B17 the owner could not govern events created by staff — approvals and rulebook approval 403'd. Participant roles are never impersonated."},
+ {id:"sn-rotation", file:"src/lib/server/normal-engine.ts", fn:"openTurn — rotation", code:
+`let ownerSchoolId = params.ownerSchoolId ?? null
+if (!ownerSchoolId) {
+  if (last?.ownerSchoolId) {
+    const idx = schools.findIndex((s) => s.id === last.ownerSchoolId)
+    ownerSchoolId = schools[(idx + 1) % schools.length].id
+  } else {
+    ownerSchoolId = schools[0].id
+  }
+}`, why:"The rotation is deterministic by school-code order — the demo video leans on this (Adarsha gets turn 1)."},
+ {id:"sn-verdict", file:"src/lib/server/normal-engine.ts", fn:"closeTurn / endPassingAndReveal", code:
+`async function closeTurn(competitionId, turnId, reason?) {
+  await db.normalTurn.update({
+    where: { id: turnId },
+    data: { state: "CLOSED", closedAt: new Date(),
+            answerDeadline: null, voidReason: reason ?? null },
+  })
+}
+// endPassingAndReveal: voids the in-flight attempt, jumps to REVEALED
+//   — "passing ended by host" is recorded as the void reason`, why:"CLOSED is where scoring has happened but the answer is still hidden; REVEALED is a separate, deliberate step."},
+ {id:"sn-qsubmit", file:"src/lib/server/quick-engine.ts", fn:"submitQuick — option mapping + idempotency", code:
+`if (optionId !== null) {
+  const idx = optionId.charCodeAt(0) - 97   // "a".."d" → stored order
+  // …validate against the question options
+}
+// idempotent replay:
+if (existing) return { replayed: true, accepted: existing.onTime,
+                       kind: existing.kind }`, why:"Desk option ids are letters derived from the stored order; the unique (run, school, question) row makes double-taps harmless."},
+ {id:"sn-start", file:"src/app/api/competitions/[id]/launch/route.ts", fn:"startCompetition — the atomic lock-in", code:
+`const updated = await db.competition.update({
+  where: { id: competitionId },
+  data: {
+    lifecycle: "running",
+    version: { increment: 1 },
+    ...(comp.startedAt ? {} : { startedAt: new Date() }),
+  },
+})`, why:"State, clock-zero and revision move in ONE write — they can never disagree, even on a crash mid-command."},
+ {id:"sn-approvals", file:"src/app/host/page.tsx", fn:"SetupPanel — the audited force-accept (B17)", code:
+`if (key === "schoolsRegistered" && value && reg && reg.total > 0 && !reg.allRegistered) {
+  const absent = reg.total - reg.registered
+  const go = window.confirm(
+    absent + " school(s) still haven't redeemed a code. Force-close …?")
+  if (!go) return
+  void onCommand({ command: "competition.setApprovals",
+    approvals: { schoolsRegistered: true }, force: true }, …)
+  return
+}`, why:"The 4th approval switch was missing until B17 — events could not be started through the UI alone. The force path mirrors the server's NOT_ALL_REGISTERED contract."},
+ {id:"sn-reveal", file:"src/components/normal-cockpit.tsx", fn:"the B17 reveal block", code:
+`{turn?.state === "CLOSED" && d.questionPublic && (
+  <div className="… gold block …">
+    <Button onClick={() => send("reveal", { command: "normal.reveal" })}>
+      Reveal the answer
+    </Button>
+  </div>
+)}
+{/* rendered ABOVE the roundsComplete ternary: the last question of the
+    last round closes and completes together — both branches need it */}`, why:"The old Reveal button sat inside the verdict bar, which hides when the turn is CLOSED — it could never be clicked."}
+];
+
+/* ---------------- ONBOARDING ---------------- */
+QS.onboarding = [
+ {t:"Run it and look around", tasks:[
+  "Start here: watch the real-footage demo at /demo (7 min) — the whole event lifecycle on camera",
+  "Open this guide's Cinematic mode and let it play once (2½ min)",
+  "Skim Architecture mode: hover nodes, click one, read its files list",
+  "Find the credentials in docs/HANDOVER-PROMPT.md and sign in to /host (BATCH15-ROUN-5 is left RUNNING for you to explore — finish it via Launch → Finish)"]},
+ {t:"Learn the data model", tasks:[
+  "Coverage tab → Data model section: the 28 models and their roles",
+  "Open prisma/schema.prisma next to it; find NormalTurn and trace the state list",
+  "Remember the law: scores are ScoreFact rows (a ledger), never a mutable column",
+  "Check Competition.version — it is the revision every poll and command agrees on"]},
+ {t:"Surfaces & the polling fabric", tasks:[
+  "Execution mode → flow 'The polling tick itself'",
+  "Find every intervalMs in src/ with the regen command on the Coverage tab — match them to the cadence table",
+  "Note what happens when a tab is hidden (8s idle) and why jitter exists"]},
+ {t:"Lifecycle & the gates", tasks:[
+  "Execution → 'Prepare event', 'Start the event' (open the branch arms)",
+  "Read assertStartGates() in src/lib/server/competition.ts",
+  "Understand why the start is ONE atomic Prisma update (snippet in Source mode)"]},
+ {t:"The engines", tasks:[
+  "Execution → 'Verdict: wrong → the pass chain' — switch both branch arms",
+  "Execution → 'Desk answers a rapid question' — see the replay arm (idempotency)",
+  "Failure mode → filter Engine: read ROUND_ACTIVE, ROUNDS_COMPLETE, DEADLINE_PASSED",
+  "Re-run the regression suite if you touched anything: bun tmp-scripts/batch15-verify.mts (43 checks)"]},
+ {t:"Change safely (the rules of the repo)", tasks:[
+  "bun run lint must be clean; never bun run build on this sandbox",
+  "Same-origin POSTs only (BAD_ORIGIN); keep the {requestId, payload} envelope",
+  "No secrets in code or docs — credentials live in the handover prompt only",
+  "Bilingual EN/NE everywhere; paper/ink/leaf/gold palette; no blue except flag navy",
+  "After schema changes: bun run db:push AND restart the dev server (stale client 500s)",
+  "Update this guide's facts via the regen commands on the Coverage tab when the code moves"]}
+];
+
+/* ---------------- GLOSSARY ---------------- */
+QS.glossary = [
+ {t:"envelope", d:"{ requestId, expectedRevision?, payload } — the single mutation shape (api.ts)."},
+ {t:"requestId idempotency", d:"Commands dedup through the CommandReceipt unique index; replays return the original result."},
+ {t:"revision (version)", d:"Competition.version, bumped on every state change; polls carry it, commands may guard with expectedRevision."},
+ {t:"DeviceLease / presence", d:"Per-device lastSeenAt; online = within 15s (ONLINE_WINDOW_MS)."},
+ {t:"DeviceAck / ackedRevision", d:"The event revision a desk has APPLIED (heartbeat payload), shown as acknowledged in the Launch Center."},
+ {t:"door endpoint", d:"Public /api/auth/door → {hostActive, me}: the Q1 landing-page registry."},
+ {t:"bound code", d:"Single-use access code tied to one roster school at generation (codeHmac lookup)."},
+ {t:"Q5 round semantics", d:"Any READY round may start; a started round must finish; siblings lock; played rounds never return; no auto-advance."},
+ {t:"pass chain", d:"Wrong/timeout passes the question: host picks the recipient (PASS_PENDING) who gets half time for half points."},
+ {t:"fixed_half", d:"The pass award model: passSeconds = half of directSeconds, points = half of normalCorrect."},
+ {t:"time-distribution law", d:"1st attempt FULL time, each subsequent HALF, floored at minimumTimerSeconds."},
+ {t:"bookshelf", d:"The question bank UI: rounds as accordion stacks with HTML5 drag from the pool."},
+ {t:"billboard", d:"/access-codes — the projector page schools photograph to join."},
+ {t:"ScoreFact ledger", d:"Append-only score events; standings are always computed (results.ts), never stored totals."},
+ {t:"released revision", d:"ResultRelease: an immutable numbered snapshot served to the public view."},
+ {t:"permutation", d:"QuickAssignment's immutable per-school question order — desks cannot copy neighbours."},
+ {t:"TerritoryScreen", d:"The friendly unauthenticated /host page (door-probed connectivity + host-active badge)."},
+ {t:"force-accept", d:"Owner closing school registration with absentees: audited with forced:true."},
+ {t:"freeze-lock", d:"Best-effort focus telemetry on desks (visibility/fullscreen/blur) — a deterrent, honestly defeatable."},
+ {t:"WAL", d:"SQLite write-ahead logging — the DB mode that lets many readers and one writer coexist."},
+ {t:"Turbopack cache (.next)", d:"The dev bundler cache; stale chunks are the #1 'weird UI' cause — rm -rf .next and restart."},
+ {t:"sliding session", d:"getSession() extends expiresAt to now+12h on every request — a busy day never logs you out."},
+ {t:"pool fallback", d:"Rounds without their own list draw from the shared unpublished-never pool of NORMAL questions."},
+ {t:"host resilience", d:"All engine state server-side + localStorage pins (qs.host.event/tab) → the console is a restorable view."}
+];
+
+/* ---------------- COVERAGE AUDIT ---------------- */
+QS.coverage = {
+rows: [
+ {a:"Next.js 16 App Router, 12 user routes, no middleware.ts", st:"verified", ev:"src/app/** listing; next.config.ts read"},
+ {a:"26 API route files, every method mapped above", st:"verified", ev:"Glob + route reads this batch"},
+ {a:"28 Prisma models", st:"verified", ev:"rg '^model ' prisma/schema.prisma"},
+ {a:"Polling cadences (all intervalMs call sites)", st:"verified", ev:"rg intervalMs src/ — table on Coverage matches sources"},
+ {a:"Command envelope + receipts idempotency", st:"verified", ev:"api.ts, commands route, quick-engine replay"},
+ {a:"Sessions: scrypt, SHA-256 tokenHash, 12h sliding", st:"verified", ev:"auth-crypto.ts, auth.ts:27, event-users.ts:70"},
+ {a:"Normal engine: rotation, draw, timers, verdicts, pass chain", st:"verified", ev:"normal-engine.ts + 43-check suite + demo recording"},
+ {a:"Rapid engine: permutations, submit idempotency, grading, presence", st:"verified", ev:"quick-engine.ts + suite"},
+ {a:"Lifecycle gates + atomic start", st:"verified", ev:"launch route + assertStartGates"},
+ {a:"Results: computed standings + immutable releases", st:"verified", ev:"results.ts:252-272"},
+ {a:"Q1–Q8 + host-resilience contract", st:"verified", ev:"agent-ctx/16 + re-verified live this batch"},
+ {a:"dnd-kit drag (bookshelf)", st:"absent-by-design", ev:"Native HTML5 DnD used; package installed but unused"},
+ {a:"Websockets / socket.io", st:"absent-by-design", ev:"Zero usage — polling only (examples/websocket is scaffold, unmounted)"},
+ {a:"next-auth, zustand, react-query, zod, next-intl, framer? no —", st:"configured-unused", ev:"See dependency audit below — most heavy deps are unused by app code"},
+ {a:"Round type templates (passing/category_choice/concealed)", st:"vestigial", ev:"Data model + engine guards exist; every round plays direct today (TILE_TAKEN etc. unreachable from UI)"},
+ {a:"Competition.mode", st:"vestigial", ev:"Always OFFICIAL; REHEARSAL retired"},
+ {a:"Focus telemetry as enforcement", st:"partial", ev:"Deterrent only — browser events are defeatable (documented)"},
+ {a:"Automated tests", st:"partial", ev:"No unit tests in src (by project rule); two API regression suites in tmp-scripts (43 + join/codes checks) + lint"},
+ {a:"api/route.ts hello-world", st:"vestigial", ev:"Safe to delete"},
+ {a:"Auth internals beyond what is cited", st:"unverified-remainder", ev:"E.g. exact throttle window math, cookie flags — read auth.ts before relying on details not quoted here"}
+],
+missing: [
+ "Exact login-throttle timing constants (auth/login route) — read before tuning",
+ "Media upload size/type limits precise values (media.ts) — read before large assets",
+ "question-pack format edge cases — docs/QUESTION_PACK_FORMAT.md is the spec",
+ "stats-dashboard + news-manager surfaces are documented from route + component signatures only",
+ "/design page contents (internal design lab) intentionally not covered",
+ "BATCH15-ROUN-5 is deliberately left RUNNING (finish via Launch → Finish)"
+],
+regen: [
+ "rg -c '^model ' prisma/schema.prisma",
+ "ls src/app/api/**/route.ts | wc -l   (26 expected)",
+ "rg -n 'intervalMs' src/ | grep -v demo",
+ "rg -o 'DomainError\\(\\s*\"[A-Z_]+\"' src/ -N | sort -u",
+ "bun run lint && curl -s localhost:3000/api/auth/door"
+],
+depAudit: [
+ {dep:"next-auth", st:"unused", ev:"0 imports in src"},
+ {dep:"zustand / @tanstack/react-query / zod / date-fns / uuid", st:"unused", ev:"0 imports in src (state = React + polling; validation = hand-rolled)"},
+ {dep:"next-intl", st:"unused", ev:"Custom lib/i18n.ts dictionary instead"},
+ {dep:"next-themes + sonner", st:"unused-in-app", ev:"Only inside ui/sonner.tsx, which layout.tsx does not mount (radix Toaster is mounted)"},
+ {dep:"recharts / embla / cmdk / vaul / input-otp / react-resizable-panels / react-hook-form", st:"component-library-only", ev:"Only inside matching shadcn ui/* files, not imported by app surfaces"},
+ {dep:"sharp", st:"unused", ev:"media.ts uses fs + crypto only"},
+ {dep:"react-markdown / react-syntax-highlighter / @mdxeditor", st:"unused", ev:"0 imports in src"},
+ {dep:"@dnd-kit/*", st:"installed-unused", ev:"Bookshelf uses native HTML5 DnD"},
+ {dep:"framer-motion", st:"used", ev:"lobby + access-codes pages"},
+ {dep:"qrcode", st:"used", ev:"launch-center QR (locally generated)"},
+ {dep:"playwright-core", st:"used (dev)", ev:"Demo recorder in tmp-scripts"}
+]};
+</script>
+<script>
+/* =====================================================================
+   APP — vanilla JS, no dependencies. rAF only while cinematic plays.
+   ===================================================================== */
+(function(){
+"use strict";
+var $ = function(s,r){return (r||document).querySelector(s)};
+var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+function el(tag, cls, html){var e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+function hlJson(src){
+  var s=esc(src);
+  s=s.replace(/(&quot;[^&]*?&quot;)(\s*:)/g,'<span class="k">$1</span>$2');
+  s=s.replace(/:\s*(&quot;[^&]*?&quot;)/g,': <span class="s">$1</span>');
+  s=s.replace(/(\/\/[^\n]*)/g,'<span class="c">$1</span>');
+  return s;
+}
+var REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var BUILDERS={}, ARGHANDLERS={};
+
+/* ---------- stage geometry ---------- */
+var N={}, E=[], PTS={};
+QS.nodes.forEach(function(n){N[n.id]=n});
+function cx(n){return n.x+n.w/2} function cy(n){return n.y+n.h/2}
+function edgePath(e){
+  var a=N[e.f], b=N[e.t]; if(!a||!b) return null;
+  var x1=cx(a),y1=cy(a),x2=cx(b),y2=cy(b);
+  var mx=(x1+x2)/2, my=(y1+y2)/2;
+  var dx=x2-x1, dy=y2-y1, len=Math.sqrt(dx*dx+dy*dy)||1;
+  var off=Math.min(90, len*0.14);
+  var qx=mx-dy/len*off, qy=my+dx/len*off;
+  return {d:"M"+x1+" "+y1+" Q"+qx+" "+qy+" "+x2+" "+y2, x1:x1,y1:y1,qx:qx,qy:qy,x2:x2,y2:y2};
+}
+QS.edges.forEach(function(e,i){
+  var g=edgePath(e); if(!g) return;
+  e.idx=i; e.geom=g; E.push(e);
+  var pts=[]; for(var t=0;t<=24;t++){var u=t/24, v=1-u;
+    pts.push({x:v*v*g.x1+2*u*v*g.qx+u*u*g.x2, y:v*v*g.y1+2*u*v*g.qy+u*u*g.y2});
+  }
+  PTS[e.f+"→"+e.t]=pts;
+});
+function ptsFor(path){ // path = array of node ids (multi-hop chains allowed)
+  var all=[];
+  for(var i=0;i<path.length-1;i++){
+    var pts=PTS[path[i]+"→"+path[i+1]]; if(!pts) return null;
+    all=all.concat(i===0?pts:pts.slice(1));
+  }
+  return all.length?all:null;
+}
+
+var LAYER_INFO={
+  surface:"Browser URL a user visits. Each polls its own slice of the truth.",
+  client:"Shared client infrastructure every surface is built on.",
+  edge:"The single entry point: Caddy TLS → the Next.js server on :3000. Same-origin enforced; no middleware layer exists.",
+  api:"Next.js App Router route handlers — the only writers in the system.",
+  engine:"Server domain modules: the rules of the quiz live here, not in the UI.",
+  data:"Prisma + SQLite (WAL). The database IS the engine state.",
+  side:"Cross-cutting invariants that every flow relies on."
+};
+
+function buildStage(container, interactive){
+  var vp=el("div","stage-viewport");
+  var st=el("div","stage"+(interactive?" free arch":""));
+  var svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("class","stage-svg"); svg.setAttribute("viewBox","0 0 1760 1080");
+  E.forEach(function(e){
+    var p=document.createElementNS("http://www.w3.org/2000/svg","path");
+    p.setAttribute("d",e.geom.d); p.setAttribute("class","edge k-"+e.k);
+    if(e.l){var t=document.createElementNS("http://www.w3.org/2000/svg","title"); t.textContent=e.f+" → "+e.t+(e.l?" · "+e.l:""); p.appendChild(t)}
+    p.dataset.ef=e.f; p.dataset.et=e.t; svg.appendChild(p); e.pathEl=p;
+  });
+  st.appendChild(svg);
+  QS.nodes.forEach(function(n){
+    var d=el("div","node L-"+n.L+(interactive?" clickable":""));
+    d.style.left=n.x+"px"; d.style.top=n.y+"px"; d.style.width=n.w+"px"; d.style.height=n.h+"px";
+    d.innerHTML='<div class="nt"><span class="ico">'+esc(n.t[0])+'</span><span>'+esc(n.t)+'</span></div><div class="ns">'+esc(n.s)+'</div>';
+    d.dataset.id=n.id; st.appendChild(d); n.el=d;
+  });
+  var badge=el("div","stage-badge", interactive?"architecture explorer — click nodes":"cinematic playback — static paths, illustrative motion");
+  vp.appendChild(st); vp.appendChild(badge); container.appendChild(vp);
+  return {vp:vp, st:st};
+}
+function applyCam(stage, cam, vw, vh){
+  var s=cam.s, x=cam.x, y=cam.y;
+  stage.style.transform="translate("+Math.round(vw/2-x*s)+"px,"+Math.round(vh/2-y*s)+"px) scale("+s+")";
+}
+
+/* ================= MODE ROUTER ================= */
+var built={}, pending=null;
+var MODES=["cinematic","architecture","execution","source","failure","onboarding","coverage"];
+function setMode(m, arg){
+  if(MODES.indexOf(m)<0) m="cinematic";
+  $$(".mtab").forEach(function(b){b.classList.toggle("on", b.dataset.mode===m)});
+  $$(".mode").forEach(function(s){s.classList.remove("on")});
+  var sec=$("#mode-"+m); sec.classList.add("on");
+  if(!built[m]){built[m]=true; BUILDERS[m](sec)}
+  if(pending){pending=null}
+  if(arg && ARGHANDLERS[m]) ARGHANDLERS[m](arg);
+  if(m==="cinematic") CINE.wake(); else CINE.sleep();
+  location.hash="#/"+m+(arg?"/"+encodeURIComponent(arg):"");
+  window.scrollTo({top:0});
+}
+
+/* ================= CINEMATIC ================= */
+var CINE={i:0, playing:false, speed:1, t0:0, raf:0, pkts:[], lastT:0};
+CINE.wake=function(){ if(CINE.playing) CINE.loop(); };
+CINE.sleep=function(){ CINE.stopRaf(); };
+CINE.stopRaf=function(){ if(CINE.raf){cancelAnimationFrame(CINE.raf); CINE.raf=0} };
+CINE.shot=function(){ return QS.shots[CINE.i] };
+CINE.total=function(){ return QS.shots.reduce(function(a,s){return a+s.d},0) };
+CINE.goto=function(i, autoplay){
+  CINE.i=Math.max(0,Math.min(QS.shots.length-1,i));
+  CINE.clearPkts();
+  var sh=CINE.shot();
+  applyCam(CINE.st, sh.cam, CINE.vp.clientWidth, CINE.vp.clientHeight);
+  // focus node ring
+  $$(".node",CINE.st).forEach(function(n){n.classList.remove("focus")});
+  (sh.focus||[]).forEach(function(id){var n=N[id]; if(n&&n.el)n.el.classList.add("focus")});
+  // caption
+  $(".cap-k",CINE.sec).textContent="Shot "+(CINE.i+1)+" · "+sh.cap[0];
+  $(".cap-t",CINE.sec).innerHTML=sh.cap[1];
+  var ul=$(".cap-facts",CINE.sec); ul.innerHTML="";
+  sh.facts.forEach(function(f){ul.appendChild(el("li",null,f))});
+  // chips
+  $$(".shotch",CINE.sec).forEach(function(c,j){c.classList.toggle("on",j===CINE.i); c.classList.toggle("done",j<CINE.i)});
+  // packets
+  (sh.pk||[]).forEach(function(p){
+    var pts=ptsFor(p.e); if(!pts) return;
+    var d=el("div","pkt "+(p.c||"")+(p.l?" labeled":""));
+    if(p.l) d.appendChild(el("span","plabel",esc(p.l)));
+    CINE.st.appendChild(d);
+    CINE.pkts.push({el:d, pts:pts, delay:p.d||0, cyc:4.2});
+  });
+  CINE.t0=performance.now(); CINE.lastT=0;
+  if(autoplay!==false && !REDUCED){CINE.playing=true; CINE.loop()} else {CINE.playing=false; CINE.stopRaf(); CINE.upBtns()}
+  CINE.progress();
+};
+CINE.clearPkts=function(){CINE.pkts.forEach(function(p){if(p.el.parentNode)p.el.parentNode.removeChild(p.el)}); CINE.pkts=[]};
+CINE.loop=function(){
+  CINE.stopRaf();
+  var step=function(now){
+    if(!CINE.playing) return;
+    var t=(now-CINE.t0)/1000*CINE.speed;
+    var sh=CINE.shot();
+    if(t>=sh.d){
+      if(CINE.i>=QS.shots.length-1){CINE.playing=false; CINE.upBtns(); CINE.progress(1); return}
+      CINE.goto(CINE.i+1, true); // keep the run going — restart clock + loop
+      return;
+    }
+    CINE.pkts.forEach(function(p){
+      var lt=t-p.delay; if(lt<0){p.el.style.left="-40px"; return}
+      var u=(lt%p.cyc)/p.cyc, n=p.pts, fi=u*(n.length-1), i0=Math.floor(fi), i1=Math.min(n.length-1,i0+1), fr=fi-i0;
+      var x=n[i0].x+(n[i1].x-n[i0].x)*fr, y=n[i0].y+(n[i1].y-n[i0].y)*fr;
+      p.el.style.left=x+"px"; p.el.style.top=y+"px";
+    });
+    CINE.lastT=t; CINE.progress(t/sh.d);
+    CINE.raf=requestAnimationFrame(step);
+  };
+  CINE.raf=requestAnimationFrame(step);
+};
+CINE.progress=function(frac){
+  var done=QS.shots.slice(0,CINE.i).reduce(function(a,s){return a+s.d},0);
+  var cur=(frac!=null?frac*CINE.shot().d:0);
+  $(".progress i",CINE.sec).style.width=Math.min(100,(done+cur)/CINE.total()*100)+"%";
+};
+CINE.upBtns=function(){
+  $(".cine-play",CINE.sec).innerHTML=CINE.playing?"❚❚ Pause":"▶ Play";
+  $(".cine-play",CINE.sec).setAttribute("aria-label",CINE.playing?"Pause":"Play");
+};
+BUILDERS.cinematic=function(sec){
+  CINE.sec=sec;
+  sec.innerHTML=
+   '<div class="mode-head"><div><h2>Cinematic walkthrough — the system as a documentary</h2>'+
+   '<p>Fourteen shots fly the real architecture: the hall, the request envelope, the polling fabric, identity, joining, the gates, the engines, the ledger, the rails and the ops reality. Playback is fully under your control.</p></div>'+
+   '<span class="spacer"></span><span class="badge b-sim">illustrative motion · statically derived paths</span></div>'+
+   '<div class="cine-controls">'+
+   '<button class="btn primary cine-play" aria-label="Play">▶ Play</button>'+
+   '<button class="btn sm cine-prev" title="Previous shot">◀ Prev</button>'+
+   '<button class="btn sm cine-next" title="Next shot">Next ▶</button>'+
+   '<button class="btn sm cine-restart" title="Restart">⟲ Restart</button>'+
+   '<span class="speedgrp" role="group" aria-label="Playback speed">'+
+   [0.5,1,1.5,2].map(function(s){return '<button data-s="'+s+'"'+(s===1?' class="on"':'')+'>'+s+'×</button>'}).join("")+'</span>'+
+   '<button class="btn sm cine-arch">⊲ Explore this in Architecture mode</button></div>'+
+   '<div class="cine-mount"></div>'+
+   '<div class="progress" role="progressbar" aria-label="Overall progress"><i style="width:0"></i></div>'+
+   '<div class="shotbar" aria-label="Shot scrubber"></div>'+
+   '<div class="cine-cap"><div class="card cap-main"><span class="cap-k"></span><div class="cap-t"></div></div>'+
+   '<div class="card"><ul class="cap-facts"></ul></div></div>';
+  var m=$(".cine-mount",sec);
+  var s=buildStage(m,false); CINE.vp=s.vp; CINE.st=s.st;
+  var bar=$(".shotbar",sec);
+  QS.shots.forEach(function(sh,i){
+    var b=el("button","shotch",'<span class="n">'+(i+1)+'</span>'+esc(sh.cap[0]));
+    b.title=sh.cap[0]; b.addEventListener("click",function(){CINE.goto(i)});
+    bar.appendChild(b);
+  });
+  $(".cine-play",sec).addEventListener("click",function(){
+    if(CINE.playing){CINE.playing=false;CINE.stopRaf()} else {CINE.playing=true;CINE.t0=performance.now()-CINE.lastT/CINE.speed*1000;CINE.loop()} CINE.upBtns();
+  });
+  $(".cine-prev",sec).addEventListener("click",function(){CINE.goto(CINE.i-1)});
+  $(".cine-next",sec).addEventListener("click",function(){CINE.goto(CINE.i+1)});
+  $(".cine-restart",sec).addEventListener("click",function(){CINE.goto(0)});
+  $$(".speedgrp button",sec).forEach(function(b){b.addEventListener("click",function(){
+    $$(".speedgrp button",sec).forEach(function(x){x.classList.remove("on")}); b.classList.add("on");
+    CINE.speed=parseFloat(b.dataset.s); if(CINE.playing){CINE.t0=performance.now()-CINE.lastT/CINE.speed}
+  })});
+  $(".cine-arch",sec).addEventListener("click",function(){setMode("architecture")});
+  window.addEventListener("resize",function(){if(CINE.vp)applyCam(CINE.st,CINE.shot().cam,CINE.vp.clientWidth,CINE.vp.clientHeight)});
+  document.addEventListener("visibilitychange",function(){if(document.hidden&&CINE.playing){CINE.playing=false;CINE.stopRaf();CINE.upBtns()}});
+  CINE.goto(0, !REDUCED);
+  CINE.upBtns();
+};
+ARGHANDLERS.cinematic=function(arg){var i=parseInt(arg,10); if(!isNaN(i))CINE.goto(Math.max(0,i-1))};
+
+/* ================= ARCHITECTURE ================= */
+var ARCH={cam:{x:880,y:520,s:0.6}};
+BUILDERS.architecture=function(sec){
+  sec.innerHTML=
+   '<div class="mode-head"><div><h2>Architecture explorer — every node is real code</h2>'+
+   '<p>Hover a node to light its edges; click it for its role and connections. Filter by layer; drag to pan; scroll or use the buttons to zoom. Below the map: the complete API reference and the 28-model data browser.</p></div></div>'+
+   '<div class="cine-controls arch-ctls">'+
+   '<button class="btn sm z-in" title="Zoom in">＋</button><button class="btn sm z-out" title="Zoom out">－</button>'+
+   '<button class="btn sm z-fit" title="Fit">⛶ Fit</button>'+
+   '<span class="chiprow arch-filters">'+["surface","client","edge","api","engine","data","side"].map(function(l){
+     return '<button class="chip on" data-l="'+l+'">'+l+'</button>'}).join("")+'</span></div>'+
+   '<div class="arch-grid"><div class="arch-stage"></div>'+
+   '<aside class="card pad arch-panel" aria-live="polite"><div class="ap-title">Select a node</div><div class="ap-body">Click any node in the map to inspect it.</div></aside></div>'+
+   '<div class="card pad arch-api" style="margin-top:16px"><h3 style="font-size:18px">API reference — every route</h3>'+
+   '<div class="chiprow" style="margin:8px 0"><input class="api-q" placeholder="Filter routes…" style="border:1px solid var(--line-2);border-radius:8px;padding:6px 10px;font-size:12.5px">'+
+   ["GET","POST","PATCH","PUT","DELETE"].map(function(m){return '<button class="chip on" data-m="'+m+'">'+m+'</button>'}).join("")+'</div>'+
+   '<div style="overflow:auto"><table class="api-table"><thead><tr><th>Method</th><th>Path</th><th>Access</th><th>What it does</th><th>Route file</th></tr></thead><tbody class="api-body"></tbody></table></div></div>'+
+   '<div class="card pad arch-models" style="margin-top:16px"><h3 style="font-size:18px">Data model — 28 Prisma models</h3>'+
+   '<input class="mod-q" placeholder="Filter models…" style="border:1px solid var(--line-2);border-radius:8px;padding:6px 10px;font-size:12.5px;margin:8px 0">'+
+   '<div style="overflow:auto"><table class="api-table"><thead><tr><th>Model</th><th>Role</th><th>Fields that matter</th><th>Kind</th></tr></thead><tbody class="mod-body"></tbody></table></div></div>';
+  var m=$(".arch-stage",sec);
+  var s=buildStage(m,true); ARCH.vp=s.vp; ARCH.st=s.st;
+  applyCam(ARCH.st,ARCH.cam,ARCH.vp.clientWidth,ARCH.vp.clientHeight);
+  var panel=$(".arch-panel",sec);
+  function showNode(n){
+    panel.innerHTML='<div class="ap-title"><span class="badge b-info">'+esc(n.L)+'</span> '+esc(n.t)+'</div>'+
+     '<div class="ap-body" style="margin-top:6px">'+esc(n.s)+'</div>'+
+     '<div class="ap-sec"><h4>Layer</h4><div class="ap-body">'+esc(LAYER_INFO[n.L]||"")+'</div></div>';
+    var outs=E.filter(function(e){return e.f===n.id}), ins=E.filter(function(e){return e.t===n.id});
+    if(outs.length){var so=el("div","ap-sec","<h4>Calls out</h4><ul class='ap-list'></ul>");
+      outs.forEach(function(e){so.querySelector("ul").appendChild(el("li",null,esc(N[e.t].t)+(e.l?" — "+esc(e.l):"")))});
+      panel.appendChild(so)}
+    if(ins.length){var si=el("div","ap-sec","<h4>Receives from</h4><ul class='ap-list'></ul>");
+      ins.forEach(function(e){si.querySelector("ul").appendChild(el("li",null,esc(N[e.f].t)+(e.l?" — "+esc(e.l):"")))});
+      panel.appendChild(si)}
+    panel.appendChild(el("div","ap-sec","<h4>Layers legend</h4><div class='ap-body' style='font-size:11px'>green edge = engine call · gold = DB · red dashed = polling · grey = HTTP · orange dotted = client wiring</div>"));
+  }
+  var hovT=null;
+  QS.nodes.forEach(function(n){
+    n.el.addEventListener("click",function(ev){ev.stopPropagation(); $$(".node",ARCH.st).forEach(function(x){x.classList.remove("focus")}); n.el.classList.add("focus"); showNode(n)});
+    n.el.addEventListener("mouseenter",function(){
+      E.forEach(function(e){var on=e.f===n.id||e.t===n.id; e.pathEl.classList.toggle("hl",on); e.pathEl.classList.toggle("dim",!on)});
+      QS.nodes.forEach(function(m2){m2.el.classList.toggle("hl", m2.id!==n.id && E.some(function(e){return (e.f===n.id&&e.t===m2.id)||(e.t===n.id&&e.f===m2.id)}))});
+    });
+    n.el.addEventListener("mouseleave",function(){clearTimeout(hovT);hovT=setTimeout(function(){
+      E.forEach(function(e){e.pathEl.classList.remove("hl","dim")});
+      QS.nodes.forEach(function(m2){m2.el.classList.remove("hl")});
+    },60)});
+  });
+  // pan + zoom
+  var drag=null;
+  ARCH.vp.addEventListener("pointerdown",function(e){if(e.target.closest(".node"))return; drag={x:e.clientX,y:e.clientY,cx:ARCH.cam.x,cy:ARCH.cam.y}; ARCH.vp.setPointerCapture(e.pointerId)});
+  ARCH.vp.addEventListener("pointermove",function(e){if(!drag)return;
+    var s=ARCH.cam.s; ARCH.cam.x=drag.cx-(e.clientX-drag.x)/s; ARCH.cam.y=drag.cy-(e.clientY-drag.y)/s;
+    applyCam(ARCH.st,ARCH.cam,ARCH.vp.clientWidth,ARCH.vp.clientHeight)});
+  ARCH.vp.addEventListener("pointerup",function(){drag=null});
+  ARCH.vp.addEventListener("wheel",function(e){e.preventDefault();
+    var z=e.deltaY<0?1.15:0.87; zoomAt(e.offsetX,e.offsetY,z)},{passive:false});
+  function zoomAt(px,py,z){
+    var vw=ARCH.vp.clientWidth, vh=ARCH.vp.clientHeight;
+    var wx=(px-vw/2)/ARCH.cam.s+ARCH.cam.x, wy=(py-vh/2)/ARCH.cam.s+ARCH.cam.y;
+    ARCH.cam.s=Math.max(0.35,Math.min(3,ARCH.cam.s*z));
+    ARCH.cam.x=wx-(px-vw/2)/ARCH.cam.s; ARCH.cam.y=wy-(py-vh/2)/ARCH.cam.s;
+    applyCam(ARCH.st,ARCH.cam,vw,vh);
+  }
+  $(".z-in",sec).addEventListener("click",function(){zoomAt(ARCH.vp.clientWidth/2,ARCH.vp.clientHeight/2,1.3)});
+  $(".z-out",sec).addEventListener("click",function(){zoomAt(ARCH.vp.clientWidth/2,ARCH.vp.clientHeight/2,0.75)});
+  $(".z-fit",sec).addEventListener("click",function(){ARCH.cam={x:880,y:520,s:Math.min(ARCH.vp.clientWidth/1760,ARCH.vp.clientHeight/1080)*0.98}; applyCam(ARCH.st,ARCH.cam,ARCH.vp.clientWidth,ARCH.vp.clientHeight)});
+  $$(".arch-filters .chip",sec).forEach(function(ch){ch.addEventListener("click",function(){
+    ch.classList.toggle("on"); var on=ch.classList.contains("on"), L=ch.dataset.l;
+    QS.nodes.forEach(function(n){if(n.L===L)n.el.classList.toggle("dim",!on)});
+    E.forEach(function(e){var dead=!on&&(N[e.f].L===L||N[e.t].L===L); e.pathEl.classList.toggle("dim",dead)});
+  })});
+  window.addEventListener("resize",function(){applyCam(ARCH.st,ARCH.cam,ARCH.vp.clientWidth,ARCH.vp.clientHeight)});
+  // api table
+  var apiBody=$(".api-body",sec), apiQ=$(".api-q",sec), mOn={GET:1,POST:1,PATCH:1,PUT:1,DELETE:1};
+  function rowId(r){return r.m.replace(/[^A-Z]/g,"")+"-"+r.p.replace(/[^a-z0-9]/gi,"")}
+  window.renderApi=function(){
+    apiBody.innerHTML="";
+    var q=(apiQ.value||"").toLowerCase();
+    QS.api.filter(function(r){return (mOn[r.m.split(" ")[0]]||r.m.indexOf("/")>0) && (!q||(r.p+" "+r.d+" "+r.auth+" "+r.f).toLowerCase().indexOf(q)>=0)})
+    .forEach(function(r){
+      var tr=document.createElement("tr"); tr.dataset.rid=rowId(r);
+      tr.innerHTML='<td><span class="m '+esc(r.m.split(" ")[0])+'">'+esc(r.m)+'</span></td><td class="mono" style="color:var(--ink);font-weight:700">'+esc(r.p)+'</td><td>'+esc(r.auth)+'</td><td>'+esc(r.d)+'</td><td class="mono">'+esc(r.f)+'</td>';
+      apiBody.appendChild(tr);
+    });
+  };
+  apiQ.addEventListener("input",renderApi);
+  $$(".arch-api .chip[data-m]",sec).forEach(function(ch){ch.addEventListener("click",function(){
+    ch.classList.toggle("on"); var on=ch.classList.contains("on");
+    if(on)mOn[ch.dataset.m]=1; else delete mOn[ch.dataset.m]; renderApi()})});
+  renderApi();
+  // models table
+  var modBody=$(".mod-body",sec), modQ=$(".mod-q",sec);
+  function renderModels(){
+    modBody.innerHTML=""; var q=(modQ.value||"").toLowerCase();
+    QS.models.filter(function(m){return !q||(m.n+" "+m.d).toLowerCase().indexOf(q)>=0}).forEach(function(m){
+      var tr=document.createElement("tr"); tr.dataset.mid=m.n;
+      var tagCls=m.tag==="engine"||m.tag==="ledger"?"b-ok":(m.tag==="vestigial"?"b-warn":"b-mut");
+      tr.innerHTML='<td class="mono" style="font-weight:700;color:var(--ink)">'+esc(m.n)+'</td><td>'+esc(m.r)+'</td><td>'+esc(m.d)+'</td><td><span class="badge '+tagCls+'">'+esc(m.tag)+'</span></td>';
+      modBody.appendChild(tr);
+    });
+  }
+  modQ.addEventListener("input",renderModels); renderModels();
+};
+ARGHANDLERS.architecture=function(arg){
+  var sec=$("#mode-architecture");
+  var tryFocus=function(){
+    if(arg==="api"){sec.querySelector(".arch-api").scrollIntoView({behavior:"smooth",block:"center"}); return true}
+    if(arg==="models"){sec.querySelector(".arch-models").scrollIntoView({behavior:"smooth",block:"center"}); return true}
+    var tr=sec.querySelector('[data-mid="'+CSS.escape(arg)+'"]'); if(tr){tr.scrollIntoView({behavior:"smooth",block:"center"}); tr.classList.add("flash"); return true}
+    var n=N[arg]; if(n){ARCH.cam={x:cx(n),y:cy(n),s:1.6}; applyCam(ARCH.st,ARCH.cam,ARCH.vp.clientWidth,ARCH.vp.clientHeight); n.el.click(); return true}
+    return false;
+  };
+  if(!tryFocus()) setTimeout(tryFocus,300);
+};
+
+/* ================= EXECUTION ================= */
+var ACTOR={user:"USR",client:"CLI",api:"API",eng:"ENG",db:"DB",side:"EFF"};
+var KIND={trigger:"trigger",logic:"logic",request:"network",gate:"gate",write:"db write",respond:"response",effect:"side effect",async:"async"};
+var EXEC={cur:null};
+function stepEl(st){
+  var d=el("div","step a-"+st.a);
+  d.innerHTML='<span class="actor" title="'+esc(st.a)+'">'+ACTOR[st.a]+'</span>'+
+   '<div class="step-card"><div class="sc-top"><span class="sc-kind">'+esc(KIND[st.k]||st.k)+'</span>'+
+   (st.code?'<a class="codechip" data-code="'+esc(st.code)+'" href="#/source">❐ '+esc(st.code)+'</a>':"")+'</div>'+
+   '<div class="sc-title">'+esc(st.t)+'</div>'+
+   '<div class="sc-body">'+st.d+'</div>'+
+   (st.db?'<div class="sc-meta">'+st.db.map(function(x){return '<span class="badge b-warn">DB '+esc(x)+'</span>'}).join("")+'</div>':"")+
+   (st.pay?'<details class="payload"><summary>▸ payload — '+esc(st.pay.t)+'</summary><pre>'+hlJson(st.pay.b)+'</pre></details>':"")+
+   '</div>';
+  return d;
+}
+function branchEl(br){
+  var d=el("div","branch");
+  var card=el("div","branch-card");
+  card.appendChild(el("div","branch-q","⑂ "+br.q));
+  var opts=el("div","branch-opts");
+  var arm=el("div","arm");
+  card.appendChild(opts); card.appendChild(arm); d.appendChild(card);
+  function pick(k){
+    $$(".bopt",opts).forEach(function(b){b.classList.toggle("on",b.textContent===k)});
+    arm.innerHTML="";
+    (br.arms[k]||[]).forEach(function(st){arm.appendChild(stepEl(st))});
+    // arm steps show with stagger
+    setTimeout(function(){$$(".step",arm).forEach(function(s,i){setTimeout(function(){s.classList.add("shown")},i*220)})},30);
+    arm.scrollIntoView({behavior:"smooth",block:"nearest"});
+  }
+  br.opts.forEach(function(k){
+    var b=el("button","bopt",esc(k)); b.addEventListener("click",function(){pick(k)}); opts.appendChild(b);
+  });
+  d._pick=pick;
+  return d;
+}
+BUILDERS.execution=function(sec){
+  var cats={}; QS.flows.forEach(function(f){(cats[f.cat]=cats[f.cat]||[]).push(f)});
+  sec.innerHTML=
+   '<div class="mode-head"><div><h2>Action → execution explorer</h2>'+
+   '<p>Pick a real user action. Each flow walks the true lifecycle — trigger, client logic, the network envelope, gates, engine rules, DB writes, the response, and what every other screen sees. Gold dashed cards are <b>branch points</b>: switch the arms to see how the same action diverges.</p></div>'+
+   '<span class="spacer"></span><span class="badge b-ok">verified against source</span></div>'+
+   '<div class="exec-grid"><div class="card flow-list" role="navigation"></div><div class="exec-main"></div></div>';
+  var list=$(".flow-list",sec);
+  Object.keys(cats).forEach(function(c){
+    list.appendChild(el("div","flow-cat",esc(c)));
+    cats[c].forEach(function(f){
+      var b=el("button","flow-item",'<span class="fi-n">'+esc(f.id.split("-")[0])+'</span><span>'+esc(f.name)+'</span>');
+      b.dataset.fid=f.id;
+      b.addEventListener("click",function(){renderFlow(f); location.hash="#/execution/"+f.id});
+      list.appendChild(b);
+    });
+  });
+  renderFlow(QS.flows[0]);
+};
+function renderFlow(f){
+  EXEC.cur=f;
+  var sec=$("#mode-execution");
+  $$(".flow-item",sec).forEach(function(b){b.classList.toggle("on",b.dataset.fid===f.id)});
+  var main=$(".exec-main",sec); main.innerHTML="";
+  var head=el("div","seq-head",
+    '<div><h3>'+esc(f.name)+'</h3><div class="who">'+esc(f.who)+'</div></div>'+
+    '<div class="seq-ctrls"><button class="btn sm primary pf-play">▶ Play</button>'+
+    '<button class="btn sm pf-step">Step</button><button class="btn sm pf-all">Reveal all</button>'+
+    '<button class="btn sm pf-reset">Reset</button></div>');
+  main.appendChild(head);
+  main.appendChild(el("div","lanes",
+    ["user","client","api","eng","db","side"].map(function(a){return '<div class="lane l-'+a+'">'+ACTOR[a]+'</div>'}).join("")));
+  var seq=el("div","seq"); main.appendChild(seq);
+  f.steps.forEach(function(st){seq.appendChild(stepEl(st))});
+  var branches=[];
+  (f.brs||[]).forEach(function(br){var b=branchEl(br); seq.appendChild(b); branches.push(b)});
+  main.appendChild(el("div","card seq-foot",'<span class="badge b-ok">status</span> '+esc(f.foot||"")));
+  var items=$$(".step, .branch",seq);
+  var idx=0, timer=0;
+  function stop(){if(timer){clearInterval(timer);timer=0}}
+  function showNext(){
+    if(idx>=items.length){stop();return}
+    var it=items[idx++];
+    it.classList.add("shown");
+    if(it._pick && !it.querySelector(".bopt.on")) it._pick(Object.keys((f.brs||[])[branches.indexOf(it)].arms)[0]);
+    it.scrollIntoView({behavior:"smooth",block:"nearest"});
+  }
+  function reset(){stop(); idx=0; items.forEach(function(i){i.classList.remove("shown")})}
+  $(".pf-play",head).addEventListener("click",function(){
+    if(timer){stop(); this.textContent="▶ Play"; return} this.textContent="❚❚ Pause";
+    if(idx>=items.length)reset();
+    timer=setInterval(function(){showNext(); if(idx>=items.length){stop();$(".pf-play",head).textContent="▶ Play"}},850);
+  });
+  $(".pf-step",head).addEventListener("click",function(){stop();$(".pf-play",head).textContent="▶ Play";showNext()});
+  $(".pf-all",head).addEventListener("click",function(){stop();$(".pf-play",head).textContent="▶ Play";items.forEach(function(i){i.classList.add("shown"); if(i._pick&&!i.querySelector(".bopt.on"))i._pick(Object.keys((f.brs||[])[branches.indexOf(i)].arms)[0])})});
+  $(".pf-reset",head).addEventListener("click",reset);
+  // auto-reveal the first three steps for context
+  showNext(); setTimeout(showNext,300); setTimeout(showNext,650);
+  main.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+ARGHANDLERS.execution=function(fid){
+  var f=QS.flows.filter(function(x){return x.id===fid})[0];
+  if(f) renderFlow(f);
+};
+
+/* ================= SOURCE ================= */
+BUILDERS.source=function(sec){
+  sec.innerHTML=
+   '<div class="mode-head"><div><h2>Source map — code to architecture</h2>'+
+   '<p>The repo as the guide sees it: every significant file with its role, plus ten verified excerpts at the exact seams the flows talk about. Click a file on the left; the excerpts are below.</p></div></div>'+
+   '<div class="src-grid"><div class="card tree"></div><div class="src-detail"></div></div>'+
+   '<h3 style="font-size:19px;margin:22px 0 10px">Key excerpts — verified this batch</h3><div class="snips"></div>';
+  var tree=$(".tree",sec), det=$(".src-detail",sec);
+  QS.files.forEach(function(dir){
+    var d=el("details","dir"); d.open=true;
+    d.innerHTML='<summary>▸ '+esc(dir.d)+'</summary>';
+    dir.fs.forEach(function(f){
+      var b=el("button","f",'<span>'+esc(f.p)+'</span>');
+      b.addEventListener("click",function(){
+        $$(".f",tree).forEach(function(x){x.classList.remove("on")}); b.classList.add("on");
+        det.innerHTML='<div class="card pad src-detail-in"><div class="sd-path">'+esc(dir.d)+" / "+esc(f.p)+'</div>'+
+         '<p class="sd-role">'+f.role+'</p>'+
+         '<div class="chiprow" style="margin-top:10px">'+String(f.subs).split("·").map(function(s){return '<span class="badge b-mut">'+esc(s.trim())+'</span>'}).join("")+'</div></div>';
+        det.scrollIntoView({behavior:"smooth",block:"nearest"});
+      });
+      d.appendChild(b);
+    });
+    tree.appendChild(d);
+  });
+  var snips=$(".snips",sec);
+  QS.snippets.forEach(function(sn){
+    var c=el("div","card pad snippet-card"); c.dataset.sn=sn.id;
+    c.innerHTML='<div class="snippet"><div class="sn-h"><span class="fn">'+esc(sn.file)+'</span><span>— '+esc(sn.fn)+'</span></div>'+
+     '<pre>'+hlJson(sn.code)+'</pre></div>'+
+     '<p style="font-size:12.5px;color:var(--ink-2);margin:10px 2px 0"><b>Why it matters:</b> '+esc(sn.why)+'</p>';
+    snips.appendChild(c);
+  });
+  $(".f",tree).click();
+};
+ARGHANDLERS.source=function(arg){
+  var sec=$("#mode-source");
+  var sn=QS.snippets.filter(function(s){return s.id===arg||s.file.indexOf(arg)>=0})[0];
+  if(sn){var card=sec.querySelector('[data-sn="'+sn.id+'"]'); if(card){card.scrollIntoView({behavior:"smooth",block:"center"}); card.classList.add("flash"); return}}
+  // else try tree match by substring
+  var btns=$$(".f",sec); for(var i=0;i<btns.length;i++){if(btns[i].textContent.indexOf(arg)>=0){btns[i].click();return}}
+};
+
+/* ================= FAILURE ================= */
+BUILDERS.failure=function(sec){
+  sec.innerHTML=
+   '<div class="mode-head"><div><h2>Failure mode — errors, edges and recovery</h2>'+
+   '<p>Every domain error the code actually throws, plus the operational failure modes of the sandbox itself. Expand an entry for the trigger, what the user sees, and the recovery.</p></div>'+
+   '<span class="spacer"></span><input class="fail-q" placeholder="Filter codes…" style="border:1px solid var(--line-2);border-radius:8px;padding:7px 10px;font-size:12.5px"></div>'+
+   '<div class="chiprow" style="margin-bottom:10px">'+["All","Auth","Engine","Launch","Ops"].map(function(a,i){return '<button class="chip'+(i===0?" on":"")+'" data-a="'+a+'">'+a+'</button>'}).join("")+'</div>'+
+   '<div class="fail-grid"></div>'+
+   '<h3 style="font-size:19px;margin:24px 0 10px">System-level failures (operations)</h3><div class="sys-grid fail-grid"></div>';
+  function area(f){
+    var s=(f.w+" "+f.c).toLowerCase();
+    if(/normal|quick|turn|round|run|verdict/.test(s))return "Engine";
+    if(/launch|start|prepare|gates/.test(s))return "Launch";
+    if(/login|logout|auth|session|door|cred/.test(s))return "Auth";
+    return "Ops";
+  }
+  var grid=$(".fail-grid",sec), q="", a="All";
+  function render(){
+    grid.innerHTML="";
+    QS.failures.filter(function(f){return (a==="All"||area(f)===a)&&(!q||(f.c+" "+f.d+" "+f.w).toLowerCase().indexOf(q)>=0)})
+    .forEach(function(f){
+      var d=el("details","fitem"); d.dataset.fcode=f.c;
+      d.innerHTML='<summary><span class="fcode">'+esc(f.c)+'</span><span class="fdesc">'+esc(f.d)+'</span><span class="fwhere">'+esc(f.w)+'</span></summary>'+
+       '<div class="fbody"><dl class="fkv">'+
+       '<dt>HTTP</dt><dd>'+esc(f.s)+'</dd><dt>Thrown by</dt><dd class="mono">'+esc(f.w)+'</dd>'+
+       '<dt>User sees</dt><dd>'+esc(f.cl||"A toast with the server message — every refusal carries readable copy.")+'</dd>'+
+       '<dt>Recovery</dt><dd>'+esc(f.r)+'</dd></dl></div>';
+      grid.appendChild(d);
+    });
+  }
+  $(".fail-q",sec).addEventListener("input",function(){q=this.value.toLowerCase();render()});
+  $$(".chip[data-a]",sec).forEach(function(ch){ch.addEventListener("click",function(){
+    $$(".chip[data-a]",sec).forEach(function(x){x.classList.remove("on")}); ch.classList.add("on"); a=ch.dataset.a; render()})});
+  render();
+  var sg=$(".sys-grid",sec);
+  QS.sysfailures.forEach(function(f){
+    sg.appendChild(el("details","fitem",
+     '<summary><span class="fcode" style="background:var(--gold-3);color:var(--gold-2)">'+esc(f.c)+'</span><span class="fdesc">'+esc(f.d)+'</span></summary>'+
+     '<div class="fbody"><dl class="fkv"><dt>Recovery</dt><dd>'+esc(f.r)+'</dd></dl></div>'));
+  });
+};
+ARGHANDLERS.failure=function(code){
+  var sec=$("#mode-failure");
+  var d=sec.querySelector('[data-fcode="'+CSS.escape(code)+'"]');
+  if(d){d.open=true; d.scrollIntoView({behavior:"smooth",block:"center"}); d.classList.add("flash")}
+};
+
+/* ================= ONBOARDING ================= */
+BUILDERS.onboarding=function(sec){
+  sec.innerHTML=
+   '<div class="mode-head"><div><h2>Onboarding — from zero to confident in six stages</h2>'+
+   '<p>A structured path through the other modes. Progress is saved in this browser (localStorage), so you can treat it as a checklist for your first days on the project.</p></div></div>'+
+   '<div class="ob-progress"><span class="hint" style="flex:none">Progress</span><div class="ob-bar"><i></i></div><b class="ob-n"></b></div>'+
+   '<div class="stages"></div>';
+  var KEY="qsdocs-ob", done={};
+  try{done=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
+  var grid=$(".stages",sec);
+  function save(){localStorage.setItem(KEY,JSON.stringify(done)); bar()}
+  function bar(){
+    var all=$$(".task input",grid), n=all.filter(function(i){return i.checked}).length;
+    $(".ob-bar i",sec).style.width=(all.length?n/all.length*100:0)+"%";
+    $(".ob-n",sec).textContent=n+" / "+all.length;
+  }
+  QS.onboarding.forEach(function(st,si){
+    var c=el("div","card pad stagecard");
+    c.innerHTML='<h3><span class="stagenum">'+(si+1)+'</span>'+esc(st.t)+'</h3>';
+    st.tasks.forEach(function(t,ti){
+      var id="s"+si+"t"+ti;
+      var d=el("div","task"+(done[id]?" done":""));
+      var cb=document.createElement("input"); cb.type="checkbox"; cb.id=id; cb.checked=!!done[id];
+      cb.addEventListener("change",function(){done[id]=cb.checked; d.classList.toggle("done",cb.checked); save()});
+      var lab=el("label",null);
+      lab.setAttribute("for",id); lab.innerHTML=t.replace(/\/demo\b/,'<a href="#/cinematic">the demo video route (/demo in the app)</a>').replace(/Cinematic mode/,'<a href="#/cinematic">Cinematic mode</a>').replace(/Architecture mode/,'<a href="#/architecture">Architecture mode</a>').replace(/Coverage tab/,'<a href="#/coverage">Coverage tab</a>').replace(/Execution mode/,'<a href="#/execution">Execution mode</a>').replace(/Failure mode/,'<a href="#/failure">Failure mode</a>').replace(/Source mode/,'<a href="#/source">Source mode</a>');
+      d.appendChild(cb); d.appendChild(lab); c.appendChild(d);
+    });
+    grid.appendChild(c);
+  });
+  bar();
+};
+
+/* ================= COVERAGE ================= */
+BUILDERS.coverage=function(sec){
+  var ST={verified:["b-ok","implemented · verified"],partial:["b-warn","partial"],"absent-by-design":["b-info","absent by design"],"configured-unused":["b-warn","configured, unused"],vestigial:["b-mut","vestigial"],"unverified-remainder":["b-bad","unverified"]};
+  sec.innerHTML=
+   '<div class="mode-head"><div><h2>Coverage audit &amp; maintainability</h2>'+
+   '<p>The honesty section: what this guide verified, what is partial or vestigial, what is deliberately absent, and how to re-derive every fact when the code moves.</p></div></div>'+
+   '<div class="card pad" style="margin-bottom:16px"><h3 style="font-size:18px">Subsystem coverage</h3>'+
+   '<div style="overflow:auto"><table class="cov-table"><thead><tr><th>Area</th><th>Status</th><th>Evidence</th></tr></thead><tbody>'+
+   QS.coverage.rows.map(function(r){var st=ST[r.st]||["b-mut",r.st];
+     return '<tr><td style="color:var(--ink);font-weight:600">'+esc(r.a)+'</td><td><span class="badge '+st[0]+'">'+st[1]+'</span></td><td class="mono">'+esc(r.ev)+'</td></tr>'}).join("")+
+   '</tbody></table></div></div>'+
+   '<div class="card pad" style="margin-bottom:16px"><h3 style="font-size:18px">Explicitly missing / uncertain</h3>'+
+   '<ul style="margin:8px 0 0;padding-left:20px;font-size:13px;color:var(--ink-2);line-height:1.7">'+
+   QS.coverage.missing.map(function(m){return '<li>'+esc(m)+'</li>'}).join("")+'</ul></div>'+
+   '<div class="card pad" style="margin-bottom:16px"><h3 style="font-size:18px">Dependency audit — what is actually used</h3>'+
+   '<div style="overflow:auto"><table class="cov-table"><thead><tr><th>Dependency</th><th>Status</th><th>Evidence</th></tr></thead><tbody>'+
+   QS.coverage.depAudit.map(function(d){var st=d.st==="used"?["b-ok","used"]:d.st==="used (dev)"?["b-ok","used (dev)"]:["b-warn",d.st];
+     return '<tr><td class="mono" style="color:var(--ink)">'+esc(d.dep)+'</td><td><span class="badge '+st[0]+'">'+st[1]+'</span></td><td>'+esc(d.ev)+'</td></tr>'}).join("")+
+   '</tbody></table></div><p class="hint" style="margin-top:8px">Adding a feature? Check this table before reaching for an installed-but-unused package — the project leans on the platform and its own small modules.</p></div>'+
+   '<div class="card pad" style="margin-bottom:16px"><h3 style="font-size:18px">Regeneration — keep this guide true</h3>'+
+   '<p style="font-size:13px;color:var(--ink-2);margin:6px 0 10px">The facts above were curated by reading the code (2026-11-28, Batch 17). When you change the code, re-run these and fix the tables:</p>'+
+   QS.coverage.regen.map(function(cmd){return '<div class="regen"><code>'+esc(cmd)+'</code><button class="cp">copy</button></div>'}).join("")+
+   '<p class="hint">Stale-guide signals: model count ≠ 28, route count ≠ 26, an error code in the Failure tab that rg no longer finds.</p></div>'+
+   '<div class="card pad" style="margin-bottom:16px"><h3 style="font-size:18px">Glossary</h3>'+
+   '<input class="glos-q" placeholder="Filter terms…" style="border:1px solid var(--line-2);border-radius:8px;padding:6px 10px;font-size:12.5px;margin:8px 0"><dl class="glos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 18px;margin:0">'+
+   QS.glossary.map(function(g,i){return '<div id="gl-'+i+'" style="display:flex;gap:8px"><dt style="flex:none;font-family:var(--mono);font-size:11.5px;font-weight:800;color:var(--leaf);min-width:0">'+esc(g.t)+'</dt><dd style="margin:0;font-size:12px;color:var(--ink-2)">'+esc(g.d)+'</dd></div>'}).join("")+
+   '</dl></div>'+
+   '<details class="brief"><summary>Design brief this guide was built against (10 sections, condensed)</summary><div class="b-in">'+
+   '<b>1 Grounding:</b> the codebase is the single source of truth; statuses distinguish implemented / partial / unused / vestigial / absent / unverified. '+
+   '<b>2 Cinematic:</b> programmable documentary over the real architecture with full playback control. '+
+   '<b>3 Execution explorer:</b> every action traced trigger → response with branching and source links. '+
+   '<b>4 Complete architecture:</b> all subsystems, honestly including what is missing. '+
+   '<b>5 Six modes:</b> cinematic, architecture, execution, source, failure, onboarding — one experience. '+
+   '<b>6 Visualization:</b> motion that communicates causality, not decoration. '+
+   '<b>7 Integrity:</b> illustrative motion is labelled as such; no secrets; no destructive actions. '+
+   '<b>8 Maintainability:</b> regeneration commands and staleness signals. '+
+   '<b>9 Quality:</b> the app identity (paper/ink/leaf/gold) at developer-tool fidelity. '+
+   '<b>10 Audit:</b> this section.</div></details>';
+  $$(".cp",sec).forEach(function(b){b.addEventListener("click",function(){
+    var t=b.parentNode.querySelector("code").textContent;
+    if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){b.textContent="copied";setTimeout(function(){b.textContent="copy"},1200)});
+  })});
+  var gq=$(".glos-q",sec);
+  gq.addEventListener("input",function(){
+    var q=gq.value.toLowerCase();
+    $$(".glos > div",sec).forEach(function(d){d.style.display=(!q||d.textContent.toLowerCase().indexOf(q)>=0)?"flex":"none"});
+  });
+};
+ARGHANDLERS.coverage=function(arg){
+  var sec=$("#mode-coverage");
+  if(/^gl-/.test(arg)){var t=document.getElementById(arg); if(t){t.scrollIntoView({behavior:"smooth",block:"center"}); t.classList.add("flash")}}
+};
+
+/* ================= SEARCH ================= */
+var SIDX=[];
+function buildIndex(){
+  QS.flows.forEach(function(f){SIDX.push({g:"Action",t:f.name,s:f.cat+" · "+f.who,go:function(){setMode("execution",f.id)}})});
+  QS.shots.forEach(function(s,i){SIDX.push({g:"Shot",t:s.cap[0],s:"cinematic "+(i+1),go:function(){setMode("cinematic",String(i+1))}})});
+  QS.api.forEach(function(r){SIDX.push({g:"Route",t:r.m+" "+r.p,s:r.f,go:function(){setMode("architecture","api");setTimeout(function(){var tr=document.querySelector('[data-rid="'+CSS.escape(r.m.replace(/[^A-Z]/g,"")+"-"+r.p.replace(/[^a-z0-9]/gi,""))+'"]');if(tr){tr.scrollIntoView({behavior:"smooth",block:"center"});tr.classList.add("flash")}},350)}})});
+  QS.models.forEach(function(m){SIDX.push({g:"Model",t:m.n,s:m.r,go:function(){setMode("architecture",m.n)}})});
+  QS.failures.forEach(function(f){SIDX.push({g:"Error",t:f.c,s:f.w,go:function(){setMode("failure",f.c)}})});
+  QS.glossary.forEach(function(g,i){SIDX.push({g:"Glossary",t:g.t,s:"term",go:function(){setMode("coverage","gl-"+i)}})});
+  QS.snippets.forEach(function(s){SIDX.push({g:"Code",t:s.fn,s:s.file,go:function(){setMode("source",s.id)}})});
+  QS.files.forEach(function(d){d.fs.forEach(function(f){SIDX.push({g:"File",t:f.p.split(" ·")[0],s:d.d,go:function(){setMode("source",f.p.split(" ·")[0].split("/").pop())}})})});
+}
+function doSearch(q){
+  var box=$("#qres"); box.innerHTML=""; q=q.trim().toLowerCase();
+  if(q.length<2){box.classList.remove("open");return}
+  var hits=SIDX.filter(function(x){return (x.t+" "+x.s+" "+x.g).toLowerCase().indexOf(q)>=0}).slice(0,14);
+  if(!hits.length){box.appendChild(el("div","s-empty","No matches for “"+esc(q)+"”."))}
+  var lastG="";
+  hits.forEach(function(h){
+    if(h.g!==lastG){box.appendChild(el("div","s-group",h.g)); lastG=h.g}
+    var b=el("button","s-item",'<span>'+esc(h.t)+'</span><span class="where">'+esc(h.s)+'</span>');
+    b.addEventListener("click",function(){box.classList.remove("open");$("#q").value="";h.go()});
+    box.appendChild(b);
+  });
+  box.classList.add("open");
+}
+
+/* ================= INIT ================= */
+function init(){
+  buildIndex();
+  var q=$("#q");
+  q.addEventListener("input",function(){doSearch(q.value)});
+  q.addEventListener("keydown",function(e){if(e.key==="Escape"){$("#qres").classList.remove("open")}});
+  document.addEventListener("click",function(e){if(!e.target.closest(".tb-search"))$("#qres").classList.remove("open")});
+  document.addEventListener("keydown",function(e){
+    if(e.key==="/"&&document.activeElement!==q){e.preventDefault();q.focus()}
+  });
+  // code chips inside steps/snippets → jump into Source mode with the file key
+  document.addEventListener("click",function(e){
+    var c=e.target.closest(".codechip");
+    if(c){
+      e.preventDefault();
+      var file=(c.dataset.code||"").split(" — ")[0].split("/").pop().replace(/\s+/g,"");
+      setMode("source", file||null);
+    }
+  });
+  $$(".mtab").forEach(function(b){b.addEventListener("click",function(){setMode(b.dataset.mode)})});
+  var h=location.hash.replace(/^#\/?/,"").split("/");
+  setMode(h[0]||"cinematic", h[1]?decodeURIComponent(h[1]):null);
+  window.addEventListener("hashchange",function(){
+    var p=location.hash.replace(/^#\/?/,"").split("/");
+    if(!$("#mode-"+(p[0]||"cinematic")).classList.contains("on")) setMode(p[0]||"cinematic",p[1]?decodeURIComponent(p[1]):null);
+  });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init); else init();
+})();
+</script>
+</body>
+</html>

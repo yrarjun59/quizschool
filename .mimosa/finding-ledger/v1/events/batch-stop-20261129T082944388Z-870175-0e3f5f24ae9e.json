@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261129T082944388Z-870175-0e3f5f24ae9e",
+  "runId": "20261129T082944388Z-870175-0e3f5f24ae9e",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "baseline_snapshot_unreadable",
+        "stage": "baseline-read",
+        "target": "next-env.d.ts",
+        "detail": "file is missing from task baseline",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "baseline-read",
+        "target": "next-env.d.ts",
+        "detail": "baseline_snapshot_unreadable: file is missing from task baseline",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": null,
+  "diffHash": "131c3274ace31ea2d1965a1cbb8f0e09bb7f7591002ae5207d744164ab5c4209",
+  "rulesVersion": "unavailable",
+  "sessionHash": "884c7eb694c0607d02f4ef1e3099eca792468e8374f5d826ec322612f3e7b42e",
+  "reportRef": ".mimosa/reports/task-review-sess_c644d064-32d6-4fb0-9f24-ec63327afdc5-20261129T082944388Z-870175-0e3f5f24ae9e.json",
+  "events": [],
+  "observedFindingIds": [],
+  "verifiedFiles": [
+    {
+      "file": "next-env.d.ts",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-11-29T08:29:45.852Z"
+}
