@@ -492,6 +492,38 @@ async function revokeLease(competitionId: string, schoolId: string) {
   })
 }
 
+// ---------------------------------------------------------------- desk authorization
+
+/**
+ * R1 (F-02): participant desks must hold the school's ACTIVE lease bound to
+ * THIS browser session. A replaced, host-revoked or expired desk must not be
+ * able to keep participating (reading live play or submitting) — R0 verified
+ * the old session could do both until its 12 h cookie died.
+ *
+ * Enforcement layers:
+ *   1. lease ACTIVE + sessionTokenHash === this browser's cookie hash
+ *   2. the lease's registry row must not be revoked (host revoke path)
+ *   3. registry accessExpiresAt, when set, must be in the future
+ *      (extend/revoke remain the operator's enforcement tools; expiry is now
+ *      enforced on desk paths as the owner directed)
+ */
+export async function requireActiveDesk(competitionId: string, schoolId: string, sessionTokenHash: string) {
+  const lease = await db.deviceLease.findFirst({
+    where: { competitionId, schoolId, status: "ACTIVE", sessionTokenHash },
+  })
+  if (!lease) {
+    throw new DomainError("NO_LEASE", "This device no longer holds the desk. Rejoin with a fresh code.", 403)
+  }
+  const registry = await db.deviceRegistry.findFirst({ where: { leaseId: lease.id } })
+  if (registry?.approval === "revoked") {
+    throw new DomainError("DEVICE_REVOKED", "This device was revoked by the host.", 403)
+  }
+  if (registry?.accessExpiresAt && registry.accessExpiresAt.getTime() < Date.now()) {
+    throw new DomainError("ACCESS_EXPIRED", "This device's access window expired — ask the host to extend it.", 403)
+  }
+  return lease
+}
+
 // ---- participant: ready / heartbeat
 export async function cmdSetReady(
   ctx: CommandContext & { schoolId: string; sessionTokenHash: string },

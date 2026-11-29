@@ -176,6 +176,14 @@ export async function previewImport(
   }
   if (!Array.isArray(p.questions)) errors.push("Missing questions array.")
   if (!Array.isArray(p.categories)) errors.push("Missing categories array.")
+  // R1: pack categories must satisfy the SAME logical-id rule as manual
+  // creation (createCategory) — previously import bypassed the regex and
+  // could store ids manual authoring would reject.
+  for (const c of (p.categories ?? []) as { id?: string }[]) {
+    if (typeof c?.id !== "string" || !/^[a-z0-9-]{2,30}$/.test(c.id)) {
+      errors.push(`Category id '${String(c?.id)}' must be 2-30 chars: lowercase letters, digits, dashes.`)
+    }
+  }
   if (errors.length) return emptyPreview(errors.join(" "))
 
   const pk = p as QuestionPack
@@ -337,9 +345,14 @@ export async function commitImport(
     throw new DomainError("NO_MODULES", "Event modules missing; re-open the host dashboard.", 409)
   }
 
-  // category mapping: create pack categories that do not exist yet
+  // category mapping: create pack categories that do not exist yet.
+  // R1: same logical-id rule as createCategory (defense-in-depth — preview
+  // already rejects malformed ids, the commit re-checks before writing).
   const catMap = new Map<string, string>()
   for (const c of pack.categories ?? []) {
+    if (!/^[a-z0-9-]{2,30}$/.test(c.id)) {
+      throw new DomainError("PACK_INVALID", `Category id '${c.id}' must be 2-30 lowercase letters/digits/dashes.`, 400)
+    }
     const existing = await db.category.findUnique({
       where: { competitionId_logicalId: { competitionId, logicalId: c.id } },
     })

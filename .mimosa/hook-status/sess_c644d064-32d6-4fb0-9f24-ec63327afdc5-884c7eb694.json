@@ -1,14 +1,14 @@
 {
   "schemaVersion": "mimosa-hook-status/v1",
-  "recordedAt": "2026-11-29T10:30:03.095Z",
+  "recordedAt": "2026-11-29T11:09:39.649Z",
   "sessionId": "sess_c644d064-32d6-4fb0-9f24-ec63327afdc5",
   "event": "PostToolUse",
-  "toolName": "Write",
-  "file": "docs/system-audit/R0_VERIFICATION_REPORT.md",
+  "toolName": "Edit",
+  "file": "tests/integration/integrity-remediation.test.ts",
   "outcome": "clear",
   "coverage": "complete",
   "findingCount": 0,
-  "durationMs": 39,
+  "durationMs": 51,
   "hostState": "hook_complete",
   "reportHint": ".mimosa/reports/"
 }

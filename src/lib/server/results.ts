@@ -63,7 +63,13 @@ export async function computeResults(competitionId: string): Promise<ReleasedRes
 
   const [schools, normalFacts, quickRun, ruleset] = await Promise.all([
     db.school.findMany({ where: { competitionId }, orderBy: { code: "asc" } }),
-    db.scoreFact.findMany({ where: { competitionId, kind: { not: "correction_reversal" } } }),
+    // R1 F-01: Normal totals sum ONLY gameplay facts (award/penalty/pass_transfer).
+    // Correction ledger pairs (reversal/replacement) are audit records — they
+    // must never enter ANY total: Quick is recomputed from QuickResponse rows
+    // against the stored keys, so summing replacement entries here made every
+    // key correction double-count at the combined level (verified in R0:
+    // two corrections left +5 residue in Normal totals).
+    db.scoreFact.findMany({ where: { competitionId, kind: { in: ["award", "penalty", "pass_transfer"] } } }),
     db.quickRun.findFirst({ where: { competitionId, state: "finished" }, orderBy: { createdAt: "desc" } }),
     db.ruleset.findUnique({ where: { competitionId } }),
   ])

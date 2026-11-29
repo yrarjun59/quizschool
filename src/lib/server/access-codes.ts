@@ -639,8 +639,12 @@ export async function redeemCode(params: {
     })
   }
 
-  // create the underlying event-scoped user (identity), lease, registry
-  const { createEventUser } = await import("@/lib/server/event-users")
+  // create the underlying event-scoped identity + fresh session + lease.
+  // R1 (F-02): the dev-* user row is REUSED for the same slot — revoke its
+  // outstanding sessions FIRST so the replaced browser's cookie dies at once
+  // (its lease is already revoked above; the new session is issued after).
+  const { createEventUser, revokeDeviceUserSessions } = await import("@/lib/server/event-users")
+  await revokeDeviceUserSessions(competitionId, row.role as "SCHOOL" | "JUDGE" | "HOST", schoolId ?? null)
   const user = await createEventUser({
     competitionId,
     role: row.role as "SCHOOL" | "JUDGE" | "HOST",

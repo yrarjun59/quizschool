@@ -3,9 +3,18 @@ import { createHash } from "crypto"
 import { db } from "@/lib/db"
 
 // -----------------------------------------------------------------------
-// Command receipts: store-before-ack idempotency. A repeated requestId with
-// the same payload returns the ORIGINAL result instead of executing twice;
-// stale revisions are rejected upstream. Duplicate clicks = same receipt.
+// Command receipts: RESERVE-BEFORE-EXEC idempotency. The receipt row is
+// inserted BEFORE the command runs (R1 F-06 — the old code executed first
+// and stored after, so a crash in between or two concurrent identical
+// requests could execute the same command twice; the unique constraint then
+// surfaced as a raw 500). The reservation insert is the serialization point:
+//
+//   * first caller: inserts the receipt, executes, fills in the result
+//   * same requestId again: payload hash equal → the ORIGINAL result is
+//     replayed; different payload → 409 REQUEST_ID_REUSE
+//   * if the process dies between reserve and fill, the receipt stays with
+//     an empty result — the command executed at most once, and a replay
+//     returns that empty ack instead of re-executing (fail-safe direction)
 // -----------------------------------------------------------------------
 
 export async function withReceipt<T>(params: {
@@ -38,31 +47,45 @@ export async function withReceipt<T>(params: {
     .update(JSON.stringify(payload ?? {}))
     .digest("hex")
 
-  const existing = await db.commandReceipt.findUnique({
-    where: { competitionId_requestId: { competitionId, requestId } },
-  })
-  if (existing) {
-    if (existing.payloadHash !== payloadHash) {
-      const err = new (class extends Error {
-        code = "REQUEST_ID_REUSE"
-        status = 409
-      })("This requestId was already used with a different payload.")
-      throw err
+  // 1. reserve the requestId (unique insert is the race-safe serialization)
+  try {
+    await db.commandReceipt.create({
+      data: { competitionId, actorUserId, command, requestId, payloadHash, result: "{}" },
+    })
+  } catch (insertErr) {
+    // reservation already exists — same caller retrying
+    const existing = await db.commandReceipt.findUnique({
+      where: { competitionId_requestId: { competitionId, requestId } },
+    })
+    if (existing) {
+      if (existing.payloadHash !== payloadHash) {
+        const err = new (class extends Error {
+          code = "REQUEST_ID_REUSE"
+          status = 409
+        })("This requestId was already used with a different payload.")
+        throw err
+      }
+      return { replayed: true, result: JSON.parse(existing.result || "{}") as T }
     }
-    return { replayed: true, result: JSON.parse(existing.result) as T }
+    throw insertErr
   }
 
-  const result = await exec()
+  // 2. execute; on failure release the reservation so the caller can retry
+  let result: T
+  try {
+    result = await exec()
+  } catch (e) {
+    await db.commandReceipt
+      .delete({ where: { competitionId_requestId: { competitionId, requestId } } })
+      .catch(() => {})
+    throw e
+  }
 
-  await db.commandReceipt.create({
-    data: {
-      competitionId,
-      actorUserId,
-      command,
-      requestId,
-      payloadHash,
-      result: JSON.stringify(result ?? {}),
-    },
+  // 3. fill in the real result (crash before this leaves the empty ack —
+  //    safe: at-most-once execution is preserved)
+  await db.commandReceipt.update({
+    where: { competitionId_requestId: { competitionId, requestId } },
+    data: { result: JSON.stringify(result ?? {}) },
   })
   return { replayed: false, result }
 }

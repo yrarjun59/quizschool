@@ -177,10 +177,13 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
     const q = questions.find((x) => x.id === qid)
     const target = roundId ?? null
     if (q && q.roundId === target) return // already there
+    const into = roundId ? rounds.find((r) => r.id === roundId) : undefined
     void bankCall(
       `drop-${qid}`,
       { op: "assignQuestionRound", questionId: qid, roundId: target },
-      lang === "ne" ? "प्रश्न स्ट्याकमा सारियो।" : "Question moved to the stack."
+      into
+        ? (lang === "ne" ? `प्रश्न «${into.title}» मा सारियो।` : `Question moved to ${into.title}.`)
+        : (lang === "ne" ? "प्रश्न पूलमा फर्काइयो।" : "Question moved back to the pool.")
     )
   }
 
@@ -260,9 +263,14 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
           {q.prompt || (q.format !== "text" ? `(${q.format} — media question)` : "(empty)")}
         </p>
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="truncate text-[10px] text-secondary-slate">
-            {q.answer ? `${lang === "ne" ? "उत्तर" : "answer"}: ${q.answer}` : ""}
-            {q.media.length > 0 ? ` · ${q.media.length} media` : ""}
+          <span className="flex min-w-0 items-center gap-1.5 text-[10px]">
+            {q.answer && (
+              <>
+                <span className="shrink-0 rounded-[6px] bg-leaf px-1.5 py-0.5 text-[10px] font-bold text-ivory">A</span>
+                <span className="truncate rounded-[6px] bg-muted-sand px-1.5 py-0.5 font-semibold text-ink">{q.answer}</span>
+              </>
+            )}
+            {q.media.length > 0 ? <span className="shrink-0 text-secondary-slate">· {q.media.length} media</span> : null}
           </span>
           <div className="flex shrink-0 gap-1.5">
             <Button
@@ -779,26 +787,34 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                     <ul className="space-y-2.5 pr-3">
                       {questions.filter(matches).map((q) => (
                         <li key={q.id} className="relative">
-                          {/* the round badge rides above the card — which
-                              round (or pool) holds this question */}
-                          <div className="mb-1 ml-1 flex flex-wrap items-center gap-1.5">
-                            {q.roundId ? (
-                              (() => {
-                                const r = rounds.find((x) => x.id === q.roundId)
-                                return (
-                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-leaf/40 bg-soft-green px-2.5 py-0.5 text-[10px] font-bold text-leaf">
-                                    <Layers size={10} aria-hidden />
-                                    {lang === "ne" ? "राउन्ड" : "Round"} {r?.ord ?? "?"} · {r?.title ?? "—"}
-                                  </span>
-                                )
-                              })()
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted-sand px-2.5 py-0.5 text-[10px] font-bold text-secondary-slate">
-                                <Inbox size={10} aria-hidden />
-                                {lang === "ne" ? "पूल — राउन्ड छैन" : "Pool — no round"}
-                              </span>
-                            )}
-                          </div>
+                          {/* the round badge rides above the card — Rounds-wise
+                              play only; all-in-one has no rounds, so no badge
+                              there. If the title already says "Round N" it is
+                              shown once, never "Round 3 · Round 3". */}
+                          {normalPlayMode === "rounds" && (
+                            <div className="mb-1 ml-1 flex flex-wrap items-center gap-1.5">
+                              {q.roundId ? (
+                                (() => {
+                                  const r = rounds.find((x) => x.id === q.roundId)
+                                  const title = r?.title ?? "—"
+                                  const saysRound = /^(?:round|राउन्ड)\s*#?\d*$/i.test(title.trim())
+                                  return (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-leaf/40 bg-soft-green px-2.5 py-0.5 text-[10px] font-bold text-leaf">
+                                      <Layers size={10} aria-hidden />
+                                      {saysRound
+                                        ? title
+                                        : `${lang === "ne" ? "राउन्ड" : "Round"} ${r?.ord ?? "?"} · ${title}`}
+                                    </span>
+                                  )
+                                })()
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted-sand px-2.5 py-0.5 text-[10px] font-bold text-secondary-slate">
+                                  <Inbox size={10} aria-hidden />
+                                  {lang === "ne" ? "पूल — राउन्ड छैन" : "Pool — no round"}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           {renderRow(q)}
                         </li>
                       ))}
@@ -822,73 +838,77 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                   </p>
                 )}
                 <div className="grid items-start gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
-                  {/* the rail — rounds + pool, always visible; drop a question on any */}
-                  <div className="space-y-1.5">
-                    {rounds.map((r) => {
-                      const count = questions.filter((x) => x.roundId === r.id).length
-                      const isDropTarget = dragOver === r.id && dragQid !== null
-                      return (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => setSelectedStack(r.id)}
-                          aria-current={selStack === r.id}
-                          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOver(r.id) }}
-                          onDragLeave={() => setDragOver((v) => (v === r.id ? null : v))}
-                          onDrop={(e) => { e.preventDefault(); dropInto(r.id) }}
-                          className={`flex w-full items-center gap-2.5 rounded-[12px] border px-3 py-2 text-left qs-transition ${
-                            isDropTarget
-                              ? "border-leaf bg-soft-green/40 ring-2 ring-leaf/30"
-                              : selStack === r.id
-                                ? "border-leaf/50 bg-soft-green/30"
-                                : "border-border bg-ivory hover:border-leaf/40"
-                          }`}
-                        >
-                          <span className="qs-clock text-sm font-bold text-leaf">{r.ord}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-xs font-bold text-ink">{r.title}</span>
-                            <span className="block text-[10px] text-secondary-slate">
-                              {count} {lang === "ne" ? "प्रश्न" : "questions"}
-                              {!r.enabled && <span className="ml-1 font-bold text-[#8a6a1f]">({lang === "ne" ? "निष्क्रिय" : "off"})</span>}
-                            </span>
+                  {/* the rail — pool first, then the rounds; every item always
+                      visible and a drop target; scrolls when rounds grow */}
+                  <ScrollArea className="max-h-[440px] qs-scroll">
+                    <div className="space-y-1.5 pr-2">
+                      {/* the pool sits ABOVE all rounds — dashed border keeps
+                          it visually distinct, same drop behaviour */}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStack("pool")}
+                        aria-current={selStack === "pool"}
+                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOver("pool") }}
+                        onDragLeave={() => setDragOver((v) => (v === "pool" ? null : v))}
+                        onDrop={(e) => { e.preventDefault(); dropInto(null) }}
+                        className={`flex w-full items-center gap-2.5 rounded-[12px] border border-dashed px-3 py-2 text-left qs-transition ${
+                          poolIsDrop
+                            ? "border-leaf bg-soft-green/40 ring-2 ring-leaf/30"
+                            : selStack === "pool"
+                              ? "border-leaf/50 bg-soft-green/30"
+                              : "border-border bg-ivory hover:border-leaf/40"
+                        }`}
+                      >
+                        <Inbox size={14} className="shrink-0 text-secondary-slate" aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-bold text-ink">
+                            {lang === "ne" ? "पूल" : "Pool"}
                           </span>
-                        </button>
-                      )
-                    })}
-                    {/* the pool — same rail, same weight as a round */}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStack("pool")}
-                      aria-current={selStack === "pool"}
-                      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOver("pool") }}
-                      onDragLeave={() => setDragOver((v) => (v === "pool" ? null : v))}
-                      onDrop={(e) => { e.preventDefault(); dropInto(null) }}
-                      className={`flex w-full items-center gap-2.5 rounded-[12px] border border-dashed px-3 py-2 text-left qs-transition ${
-                        poolIsDrop
-                          ? "border-leaf bg-soft-green/40 ring-2 ring-leaf/30"
-                          : selStack === "pool"
-                            ? "border-leaf/50 bg-soft-green/30"
-                            : "border-border bg-ivory hover:border-leaf/40"
-                      }`}
-                    >
-                      <Inbox size={14} className="shrink-0 text-secondary-slate" aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-bold text-ink">
-                          {lang === "ne" ? "पूल" : "Pool"}
+                          <span className="block text-[10px] text-secondary-slate">
+                            {poolQuestions.length} {lang === "ne" ? "प्रश्न" : "questions"}
+                          </span>
                         </span>
-                        <span className="block text-[10px] text-secondary-slate">
-                          {poolQuestions.length} {lang === "ne" ? "प्रश्न" : "questions"}
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRoundOpen(true)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-border bg-card px-3 py-2 text-xs font-bold text-secondary-slate qs-transition hover:border-leaf/40 hover:text-leaf"
-                    >
-                      <Plus size={13} aria-hidden /> {lang === "ne" ? "राउन्ड थप" : "New round"}
-                    </button>
-                  </div>
+                      </button>
+                      {rounds.map((r) => {
+                        const count = questions.filter((x) => x.roundId === r.id).length
+                        const isDropTarget = dragOver === r.id && dragQid !== null
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setSelectedStack(r.id)}
+                            aria-current={selStack === r.id}
+                            onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOver(r.id) }}
+                            onDragLeave={() => setDragOver((v) => (v === r.id ? null : v))}
+                            onDrop={(e) => { e.preventDefault(); dropInto(r.id) }}
+                            className={`flex w-full items-center gap-2.5 rounded-[12px] border px-3 py-2 text-left qs-transition ${
+                              isDropTarget
+                                ? "border-leaf bg-soft-green/40 ring-2 ring-leaf/30"
+                                : selStack === r.id
+                                  ? "border-leaf/50 bg-soft-green/30"
+                                  : "border-border bg-ivory hover:border-leaf/40"
+                            }`}
+                          >
+                            <span className="qs-clock text-sm font-bold text-leaf">{r.ord}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-bold text-ink">{r.title}</span>
+                              <span className="block text-[10px] text-secondary-slate">
+                                {count} {lang === "ne" ? "प्रश्न" : "questions"}
+                                {!r.enabled && <span className="ml-1 font-bold text-[#8a6a1f]">({lang === "ne" ? "निष्क्रिय" : "off"})</span>}
+                              </span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setRoundOpen(true)}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-border bg-card px-3 py-2 text-xs font-bold text-secondary-slate qs-transition hover:border-leaf/40 hover:text-leaf"
+                      >
+                        <Plus size={13} aria-hidden /> {lang === "ne" ? "राउन्ड थप" : "New round"}
+                      </button>
+                    </div>
+                  </ScrollArea>
 
                   {/* the pane — the picked stack's questions */}
                   <div className="rounded-[14px] border border-border bg-card p-4">
@@ -896,17 +916,25 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                       <>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="qs-clock text-lg font-bold text-leaf">{selRound.ord}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-bold text-ink">
-                              {selRound.title}
-                              {descOf(selRound) && <span className="ml-2 font-normal text-secondary-slate">— {descOf(selRound)}</span>}
-                            </span>
-                            <span className="block text-[11px] text-secondary-slate">
-                              {ROUND_TYPES.find((x) => x.value === selRound.type)?.label ?? selRound.type}
-                              {" · "}{paneQuestions.length} {lang === "ne" ? "प्रश्न" : "questions"}
-                            </span>
-                          </span>
+                          {/* editable title — looks like text until hovered;
+                              blur or Enter saves via updateRound { title } */}
+                          <Input
+                            key={`${selRound.id}-title`}
+                            defaultValue={selRound.title}
+                            aria-label={`${lang === "ne" ? "राउन्ड" : "Round"} ${selRound.ord} ${lang === "ne" ? "शीर्षक" : "title"}`}
+                            className="h-8 min-w-40 flex-1 rounded-[10px] border-transparent bg-transparent text-sm font-bold text-ink qs-transition hover:border-border"
+                            onBlur={(e) => {
+                              const next = e.target.value.trim()
+                              if (!next || next === selRound.title) return
+                              void bankCall(`rt-${selRound.id}`, { op: "updateRound", roundId: selRound.id, patch: { title: next } })
+                            }}
+                            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur() }}
+                          />
                         </div>
+                        <p className="mt-0.5 text-[11px] text-secondary-slate">
+                          {ROUND_TYPES.find((x) => x.value === selRound.type)?.label ?? selRound.type}
+                          {" · "}{paneQuestions.length} {lang === "ne" ? "प्रश्न" : "questions"}
+                        </p>
                         {renderRoundControls(selRound)}
                       </>
                     ) : (
@@ -931,9 +959,11 @@ export function QuestionBank({ competitionId, normalModuleId, quickModuleId }: {
                           : (lang === "ne" ? "पूल खाली छ।" : "The pool is empty.")}
                       </p>
                     ) : (
-                      <ul className="mt-3 space-y-2">
-                        {paneQuestions.map((q) => renderRow(q, { draggable: true }))}
-                      </ul>
+                      <ScrollArea className="mt-3 max-h-[560px] qs-scroll">
+                        <ul className="space-y-2 pr-3">
+                          {paneQuestions.map((q) => renderRow(q, { draggable: true }))}
+                        </ul>
+                      </ScrollArea>
                     )}
                   </div>
                 </div>

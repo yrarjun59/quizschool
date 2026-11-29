@@ -221,12 +221,31 @@ export async function POST(
   const requestId = raw?.requestId ?? (body as (Body & { requestId?: string }) | null)?.requestId ?? ""
   if (!requestId || !body?.op) return jsonError("VALIDATION", "requestId and op are required.", 400)
 
-  // duplicate start protection: same requestId returns the original receipt
-  const existing = await db.commandReceipt.findUnique({
-    where: { competitionId_requestId: { competitionId, requestId } },
-  })
-  if (existing) {
-    return NextResponse.json({ ok: true, requestId, replayed: true, data: JSON.parse(existing.result) })
+  // duplicate start protection: same requestId returns the original receipt.
+  // R1 (F-06): RESERVE before executing — the insert below is the
+  // serialization point so the same requestId can never run an op twice
+  // (the old store-after-exec let a retry double-execute if the receipt
+  // insert raced or crashed).
+  const payloadHash = hashOf(body)
+  try {
+    await db.commandReceipt.create({
+      data: {
+        competitionId,
+        actorUserId: session.user.id,
+        command: `launch.${body.op}`,
+        requestId,
+        payloadHash,
+        result: "{}",
+      },
+    })
+  } catch {
+    const existing = await db.commandReceipt.findUnique({
+      where: { competitionId_requestId: { competitionId, requestId } },
+    })
+    if (existing && existing.payloadHash !== payloadHash) {
+      return jsonError("REQUEST_ID_REUSE", "This requestId was already used with a different payload.", 409)
+    }
+    return NextResponse.json({ ok: true, requestId, replayed: true, data: JSON.parse(existing?.result || "{}") })
   }
 
   const comp = await resolveCompetition(competitionId)
@@ -339,7 +358,12 @@ export async function POST(
             })
           } else {
             const openTurn = await db.normalTurn.findFirst({
-              where: { moduleId: sibling.id, state: { notIn: ["REVEALED"] } },
+              // R1: only genuinely in-flight turns park the sibling — a CLOSED
+              // turn (verdict already given, reveal pending) is finished work
+              // and must not block starting the next round (R0 finding: the
+              // old notIn:["REVEALED"] check rejected with a misleading
+              // "still awaiting a verdict" until an explicit reveal).
+              where: { moduleId: sibling.id, state: { notIn: ["CLOSED", "REVEALED"] } },
             })
             if (openTurn) {
               throw new DomainError(
@@ -487,6 +511,23 @@ export async function POST(
           where: { competitionId, status: "ACTIVE" },
           data: { status: "REVOKED", revokedAt: new Date() },
         })
+        // R1 (F-02): retire participant sessions immediately — an ended event
+        // must not leave dev-* desks polling with live cookies for 12 h.
+        // Real operator accounts (owner/host/presenter) are never touched.
+        const evMemberships = await db.membership.findMany({
+          where: { competitionId, role: { in: ["SCHOOL", "JUDGE"] } },
+          select: { userId: true },
+        })
+        const evUsers = await db.user.findMany({
+          where: { id: { in: evMemberships.map((m) => m.userId) }, isRehearsal: true },
+          select: { id: true },
+        })
+        if (evUsers.length > 0) {
+          await db.authSession.updateMany({
+            where: { userId: { in: evUsers.map((u) => u.id) }, revokedAt: null },
+            data: { revokedAt: new Date() },
+          })
+        }
         result.lifecycle = "finished"
         // Batch 16 finish summary: how long the event ran + what was played.
         // The host UI shows this the moment the event ends.
@@ -578,6 +619,10 @@ export async function POST(
         return jsonError("UNKNOWN_OP", `Unknown op: ${body.op}`, 400)
     }
   } catch (e) {
+    // release the reservation: the op did not execute, the retry must work
+    await db.commandReceipt
+      .delete({ where: { competitionId_requestId: { competitionId, requestId } } })
+      .catch(() => {})
     if (e instanceof DomainError) {
       await audit({ competitionId, actorUserId: session.user.id, action: `launch.${body.op}`, ok: false, detail: { code: e.code } })
       return jsonError(e.code, e.message, e.status)
@@ -586,16 +631,10 @@ export async function POST(
     return jsonError("INTERNAL", "Something went wrong.", 500)
   }
 
-  // store the receipt AFTER the commit, BEFORE the acknowledgement
-  await db.commandReceipt.create({
-    data: {
-      competitionId,
-      actorUserId: session.user.id,
-      command: `launch.${body.op}`,
-      requestId,
-      payloadHash: hashOf(body),
-      result: JSON.stringify(result),
-    },
+  // fill in the receipt result (reserved before the op ran — see above)
+  await db.commandReceipt.update({
+    where: { competitionId_requestId: { competitionId, requestId } },
+    data: { result: JSON.stringify(result) },
   })
   await audit({
     competitionId,

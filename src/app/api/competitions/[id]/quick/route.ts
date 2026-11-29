@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
+import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
+import { sha256 } from "@/lib/auth-crypto"
 import { getSession, jsonError, readJson, sameOrigin, audit } from "@/lib/server/auth"
-import { requireRole, resolveRoles, DomainError , resolveCompetition } from "@/lib/server/competition"
+import { requireRole, resolveRoles, requireActiveDesk, DomainError, resolveCompetition } from "@/lib/server/competition"
 import {
   prepareRun, startRun, restartRun, schoolSnapshot, submitResponse,
   hostSnapshot, finishRun, abortRun, latestRun,
@@ -50,6 +52,18 @@ export async function GET(
   }
 
   if (roles.includes("SCHOOL") && schoolId) {
+    // R1 (F-02): while the event is live, a replaced/revoked/expired desk
+    // cannot even read its snapshot — participation requires the ACTIVE
+    // lease bound to this browser session.
+    if (["running", "paused"].includes(comp.lifecycle)) {
+      const rawCookie = req.cookies.get("qs_session")?.value
+      try {
+        await requireActiveDesk(competitionId, schoolId, rawCookie ? sha256(rawCookie) : "")
+      } catch (e) {
+        if (e instanceof DomainError) return jsonError(e.code, e.message, e.status)
+        throw e
+      }
+    }
     const snap = await schoolSnapshot(competitionId, schoolId)
     return NextResponse.json({ role: "SCHOOL", ...snap })
   }
@@ -103,6 +117,20 @@ export async function POST(
     if (!roles.includes("SCHOOL") || !schoolId) {
       return jsonError("FORBIDDEN_ROLE", "School role required.", 403)
     }
+    // R1 (F-02): submitting requires THIS browser to hold the school's
+    // ACTIVE lease with a non-revoked, unexpired registry row. Membership
+    // alone is not enough — a replaced/revoked device's stale cookie used to
+    // keep answering until its 12 h session expired (R0 evidence).
+    const rawCookie = req.cookies.get("qs_session")?.value
+    try {
+      await requireActiveDesk(competitionId, schoolId, rawCookie ? sha256(rawCookie) : "")
+    } catch (e) {
+      if (e instanceof DomainError) {
+        void audit({ competitionId, actorUserId: user.id, action: cmd, ok: false, detail: { code: e.code } })
+        return jsonError(e.code, e.message, e.status)
+      }
+      throw e
+    }
     if (!body.questionId) return jsonError("VALIDATION", "questionId is required.", 400)
     try {
       const r = await submitResponse({
@@ -155,6 +183,13 @@ export async function POST(
 }
 
 function fail(e: unknown, competitionId: string, actorUserId: string, cmd: string) {
+  // R1 (F-12/G-12 defense-in-depth): two concurrent same-school submits of
+  // the same question both pass the pre-transaction current-question check;
+  // the second insert hits @@unique(runId, schoolId, questionId). Map the
+  // P2002 to a clean 409 instead of a raw 500 — the answer was counted once.
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+    return jsonError("STALE_QUESTION", "That answer was already recorded — each question scores exactly once.", 409)
+  }
   if (e instanceof DomainError) {
     void audit({ competitionId, actorUserId, action: cmd, ok: false, detail: { code: e.code } })
     return jsonError(e.code, e.message, e.status)

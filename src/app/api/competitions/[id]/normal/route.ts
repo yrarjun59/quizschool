@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { sha256 } from "@/lib/auth-crypto"
 import { getSession, jsonError, readJson, sameOrigin, audit } from "@/lib/server/auth"
-import { requireRole, resolveRoles, DomainError } from "@/lib/server/competition"
+import { requireRole, resolveRoles, requireActiveDesk, DomainError } from "@/lib/server/competition"
 import {
   openTurn, participantSelect, hostAssignQuestion, publishQuestion,
   startTimer, recordVerdict, hostChoosePassRecipient, revealAnswer,
@@ -69,6 +70,13 @@ export async function GET(
   // opportunistically sweep expired timers so the snapshot is authoritative
   if (isStaffView) {
     try { await sweepTimeouts(competitionId) } catch { /* non-fatal */ }
+  }
+
+  // R1 (F-02): while the event is live, a replaced/revoked/expired desk
+  // cannot read its play snapshot (staff and projector views are unaffected)
+  if (roles.includes("SCHOOL") && schoolId && !isStaffView && ["running", "paused"].includes(comp.lifecycle)) {
+    const deskCookie = req.cookies.get("qs_session")?.value
+    await requireActiveDesk(competitionId, schoolId, deskCookie ? sha256(deskCookie) : "")
   }
 
   const snapshot = await normalSnapshot(competitionId, { isStaffView, schoolId })
@@ -151,6 +159,9 @@ export async function POST(
   const isHost = roles.includes("HOST") || isOwner
   const isJudge = roles.includes("JUDGE")
   const isSchool = roles.includes("SCHOOL")
+  // R1 (F-02): desk authorization needs THIS browser's cookie hash
+  const rawCookie = req.cookies.get("qs_session")?.value
+  const sessionTokenHash = rawCookie ? sha256(rawCookie) : ""
 
   // accept both the standard command envelope {requestId, payload:{...}} and
   // a flat body — the shared client helper always sends the envelope
@@ -162,9 +173,16 @@ export async function POST(
   }
   const cmd = body.command
 
-  // participant-only commands
+  // participant-only commands — R1 (F-02): both require THIS browser to hold
+  // the school's ACTIVE lease (a replaced/revoked desk cannot act even with
+  // a valid membership cookie)
   if (cmd === "normal.participantSelect") {
     if (!isSchool || !mySchoolId) return jsonError("FORBIDDEN_ROLE", "School role required.", 403)
+    try {
+      await requireActiveDesk(competitionId, mySchoolId, sessionTokenHash)
+    } catch (e) {
+      return engineFail(e, competitionId, user.id, cmd)
+    }
     try {
       const r = await withReceipt({
         competitionId, actorUserId: user.id, command: cmd, requestId,
@@ -177,7 +195,11 @@ export async function POST(
           questionId: body.questionId,
         }),
       })
-      await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+      // R1 (F-10): a replayed receipt must not bump the event revision —
+      // replay inflation pushed other consoles' expectedRevision stale.
+      if (!r.replayed) {
+        await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+      }
       return NextResponse.json({ ok: true, requestId, replayed: r.replayed, data: r.result })
     } catch (e) {
       return engineFail(e, competitionId, user.id, cmd)
@@ -188,12 +210,19 @@ export async function POST(
   if (cmd === "normal.triggerAnswer") {
     if (!isSchool || !mySchoolId) return jsonError("FORBIDDEN_ROLE", "School role required.", 403)
     try {
+      await requireActiveDesk(competitionId, mySchoolId, sessionTokenHash)
+    } catch (e) {
+      return engineFail(e, competitionId, user.id, cmd)
+    }
+    try {
       const r = await withReceipt({
         competitionId, actorUserId: user.id, command: cmd, requestId,
         payload: {},
         exec: () => triggerAnswer(competitionId, mySchoolId),
       })
-      await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+      if (!r.replayed) {
+        await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+      }
       return NextResponse.json({ ok: true, requestId, replayed: r.replayed, data: r.result })
     } catch (e) {
       return engineFail(e, competitionId, user.id, cmd)
@@ -279,7 +308,10 @@ export async function POST(
         }
       },
     })
-    await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+    // R1 (F-10): skip the revision bump on replays
+    if (!r.replayed) {
+      await db.competition.update({ where: { id: competitionId }, data: { version: { increment: 1 } } })
+    }
     await audit({
       competitionId,
       actorUserId: user.id,

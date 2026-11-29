@@ -229,6 +229,27 @@ export async function createQuestion(competitionId: string, input: QuestionInput
 export async function updateQuestion(competitionId: string, questionId: string, patch: Partial<QuestionInput>) {
   const q = await db.question.findFirst({ where: { id: questionId, competitionId } })
   if (!q) throw new DomainError("NOT_FOUND", "Question not found.", 404)
+  // R1 (F-05a): a USED question's score-affecting fields are historical
+  // record. Ordinary edits must not silently rewrite the correct answer of a
+  // question that already has responses/turns — corrections go through the
+  // audited correctKey workflow (results.ts) which appends reversal +
+  // replacement ledger entries and records a reason.
+  if (patch.correctIndex !== undefined || patch.answer !== undefined || patch.answerNp !== undefined || patch.options !== undefined) {
+    if (await questionUsedInPlay(questionId)) {
+      const touchingKey =
+        (patch.correctIndex !== undefined && patch.correctIndex !== q.correctIndex) ||
+        (patch.answer !== undefined && patch.answer !== q.answer) ||
+        (patch.answerNp !== undefined && patch.answerNp !== q.answerNp) ||
+        (patch.options !== undefined && JSON.stringify(patch.options) !== (q.options ?? "null"))
+      if (touchingKey) {
+        throw new DomainError(
+          "QUESTION_USED",
+          "This question was already asked — its answer/key is historical record. Use the Results tab's audited key correction to change scoring.",
+          409
+        )
+      }
+    }
+  }
   // published questions are immutable unless retired first (safe correction):
   // editing forces a new revision number
   const format = patch.format ?? (q.format as QuestionFormat)
@@ -515,7 +536,22 @@ export async function assignQuestionRound(
   return { id: q.id, roundId }
 }
 
-/** Hard-delete a question. Blocked while any non-closed turn uses it. */
+/** R1 (F-04/F-05) helper: has this question been used in play — any turn
+ *  (even closed) or any committed Quick response? Used questions are part of
+ *  the historical record: they cannot be hard-deleted, and their
+ *  score-affecting fields cannot be edited through ordinary authoring
+ *  (corrections go through the audited correctKey workflow instead). */
+async function questionUsedInPlay(questionId: string): Promise<boolean> {
+  const [turn, response] = await Promise.all([
+    db.normalTurn.findFirst({ where: { questionId }, select: { id: true } }),
+    db.quickResponse.findFirst({ where: { questionId }, select: { id: true } }),
+  ])
+  return !!(turn || response)
+}
+
+/** Hard-delete a question. R1 (F-04): blocked once the question was used in
+ *  play — its turns/responses are competition history (R0 verified the old
+ *  code silently erased Quick responses). Retire it instead. */
 export async function deleteQuestion(competitionId: string, questionId: string) {
   const q = await db.question.findFirst({ where: { id: questionId, competitionId } })
   if (!q) throw new DomainError("NOT_FOUND", "Question not found in this event.", 404)
@@ -530,9 +566,14 @@ export async function deleteQuestion(competitionId: string, questionId: string) 
       409
     )
   }
+  if (await questionUsedInPlay(questionId)) {
+    throw new DomainError(
+      "QUESTION_HAS_HISTORY",
+      "This question was already asked — its answers are part of the competition record and cannot be deleted. Retire it instead.",
+      409
+    )
+  }
   await db.questionMedia.deleteMany({ where: { questionId } })
-  await db.quickResponse.deleteMany({ where: { questionId } })
-  await db.normalTurn.updateMany({ where: { questionId }, data: { questionId: null } })
   await db.question.delete({ where: { id: q.id } })
   return { deleted: q.id }
 }

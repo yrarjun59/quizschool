@@ -776,7 +776,13 @@ export async function recordVerdict(params: {
   }
 
   if (verdict === "correct") {
-    const points = attempt.pointsDelta || (await basePoints(competitionId))
+    // R1 F-03: a pass attempt's award is stored EXPLICITLY on the attempt
+    // (pointsDelta, possibly 0 — e.g. floor(1/2) with normalCorrect 1, or the
+    // "zero" model). 0 is a decided value, not a missing one — awarding
+    // basePoints via a falsy-|| fallback here gave pass recipients FULL
+    // points (reproduced in R0: recipient +1 instead of +0). Direct attempts
+    // (ordinal 0) carry no stored award and score the rulebook's base.
+    const points = attempt.ordinal === 0 ? await basePoints(competitionId) : (attempt.pointsDelta ?? 0)
     await db.normalAttempt.update({
       where: { id: attempt.id },
       data: { outcome: "correct", pointsDelta: points, decidedAt: new Date(), hostNote: params.note ?? null },

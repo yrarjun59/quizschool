@@ -11,9 +11,12 @@
 //     logout when done (logoutAdmin)
 // ---------------------------------------------------------------------------
 
-export const BASE = "http://localhost:3000"
+// Target server: override with QS_TEST_BASE to run the suite against an
+// isolated server (e.g. a production standalone on 127.0.0.1:3100 with its
+// own synthetic DB). Default stays the documented dev server.
+export const BASE = process.env.QS_TEST_BASE ?? "http://localhost:3000"
 export const ADMIN_USERNAME = "owner"
-export const ADMIN_PASSWORD = "Barna2026"
+export const ADMIN_PASSWORD = process.env.QS_TEST_ADMIN_PASSWORD ?? "Barna2026"
 
 // ---------------------------------------------------------------- cookie jar
 

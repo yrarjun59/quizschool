@@ -12,6 +12,31 @@ import { db } from "@/lib/db"
 // login is disabled at the login route, rows are never deleted.
 // -----------------------------------------------------------------------
 
+/** Deterministic dev-* username for an event-scoped device identity. */
+export function deviceUsername(competitionId: string, role: "SCHOOL" | "JUDGE" | "HOST", schoolId?: string | null): string {
+  return `dev-${role.toLowerCase()}-${competitionId.slice(-8)}-${schoolId?.slice(-6) ?? (role === "HOST" ? "cohost" : "judge")}`
+}
+
+/**
+ * R1 (F-02): device replacement reuses the SAME dev-* user row, and event end
+ * must retire every participant session. Revoking sessions makes the old
+ * browser's cookie unusable immediately instead of after its 12 h TTL.
+ */
+export async function revokeDeviceUserSessions(
+  competitionId: string,
+  role: "SCHOOL" | "JUDGE" | "HOST",
+  schoolId?: string | null
+): Promise<number> {
+  const uname = deviceUsername(competitionId, role, schoolId)
+  const user = await db.user.findUnique({ where: { username: uname }, select: { id: true } })
+  if (!user) return 0
+  const res = await db.authSession.updateMany({
+    where: { userId: user.id, revokedAt: null },
+    data: { revokedAt: new Date() },
+  })
+  return res.count
+}
+
 export async function createEventUser(params: {
   competitionId: string
   role: "SCHOOL" | "JUDGE" | "HOST"
@@ -19,7 +44,7 @@ export async function createEventUser(params: {
   displayName: string
 }) {
   const { competitionId, role, displayName } = params
-  const uname = `dev-${role.toLowerCase()}-${competitionId.slice(-8)}-${params.schoolId?.slice(-6) ?? (role === "HOST" ? "cohost" : "judge")}`
+  const uname = deviceUsername(competitionId, role, params.schoolId)
   const existing = await db.user.findUnique({ where: { username: uname } })
   let user = existing
   if (!user) {

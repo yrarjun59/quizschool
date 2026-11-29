@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import {getSession, jsonError, readBody, sameOrigin} from "@/lib/server/auth"
-import { requireRole, DomainError , resolveCompetition } from "@/lib/server/competition"
+import { getSession, jsonError, readBody, sameOrigin, audit } from "@/lib/server/auth"
+import { requireRole, DomainError, resolveCompetition } from "@/lib/server/competition"
 import {
   createRound, updateRound, duplicateRound, reorderRounds,
   createQuestion, updateQuestion, createCategory, listAuthoring,
@@ -115,98 +115,119 @@ export async function POST(
   if (!body?.op) return jsonError("VALIDATION", "op is required.", 400)
 
   try {
+    // R1 (F-05b): EVERY authoring op is audited — the route previously wrote
+    // zero audit entries, so question/round/category changes (including
+    // deletes) left no forensic trail. Each case yields `data`; the shared
+    // exit appends the audit row and returns the envelope.
+    let data: unknown = null
     switch (body.op) {
       case "createRound": {
         if (!body.moduleId || !body.round) return jsonError("VALIDATION", "moduleId and round are required.", 400)
         const r = await createRound(competitionId, body.moduleId, body.round)
-        return NextResponse.json({ ok: true, data: { id: r.id, logicalId: r.logicalId } })
+        data = { id: r.id, logicalId: r.logicalId }
+        break
       }
       case "updateRound": {
         if (!body.roundId || !body.patch) return jsonError("VALIDATION", "roundId and patch are required.", 400)
         const r = await updateRound(competitionId, body.roundId, body.patch as never)
-        return NextResponse.json({ ok: true, data: { id: r.id } })
+        data = { id: r.id }
+        break
       }
       case "duplicateRound": {
         if (!body.roundId) return jsonError("VALIDATION", "roundId is required.", 400)
         const r = await duplicateRound(competitionId, body.roundId)
-        return NextResponse.json({ ok: true, data: { id: r.id } })
+        data = { id: r.id }
+        break
       }
       case "reorderRounds": {
         if (!body.moduleId || !body.orderedIds) return jsonError("VALIDATION", "moduleId and orderedIds are required.", 400)
         await reorderRounds(competitionId, body.moduleId, body.orderedIds)
-        return NextResponse.json({ ok: true })
+        data = { reordered: body.orderedIds.length }
+        break
       }
       case "createQuestion": {
         if (!body.question) return jsonError("VALIDATION", "question is required.", 400)
         const q = await createQuestion(competitionId, body.question)
-        return NextResponse.json({ ok: true, data: { id: q.id, logicalId: q.logicalId } })
+        data = { id: q.id, logicalId: q.logicalId }
+        break
       }
       case "updateQuestion": {
         if (!body.questionId || !body.patch) return jsonError("VALIDATION", "questionId and patch are required.", 400)
         const q = await updateQuestion(competitionId, body.questionId, body.patch as never)
-        return NextResponse.json({ ok: true, data: { id: q.id, revision: q.revision } })
+        data = { id: q.id, revision: q.revision }
+        break
       }
       case "createCategory": {
         if (!body.logicalId || !body.name) return jsonError("VALIDATION", "logicalId and name are required.", 400)
         const c = await createCategory(competitionId, body.logicalId, body.name, body.nameNp)
-        return NextResponse.json({ ok: true, data: { id: c.id } })
+        data = { id: c.id }
+        break
       }
       case "updateCategory": {
         if (!body.categoryId || !body.name) return jsonError("VALIDATION", "categoryId and name are required.", 400)
         const c = await updateCategory(competitionId, body.categoryId, body.name, body.nameNp)
-        return NextResponse.json({ ok: true, data: { id: c.id } })
+        data = { id: c.id }
+        break
       }
       case "deleteCategory": {
         if (!body.categoryId) return jsonError("VALIDATION", "categoryId is required.", 400)
-        const r = await deleteCategory(competitionId, body.categoryId)
-        return NextResponse.json({ ok: true, data: r })
+        data = await deleteCategory(competitionId, body.categoryId)
+        break
       }
       case "retireQuestion": {
         if (!body.questionId) return jsonError("VALIDATION", "questionId is required.", 400)
-        const r = await retireQuestion(competitionId, body.questionId)
-        return NextResponse.json({ ok: true, data: r })
+        data = await retireQuestion(competitionId, body.questionId)
+        break
       }
       case "deleteQuestion": {
         if (!body.questionId) return jsonError("VALIDATION", "questionId is required.", 400)
-        const r = await deleteQuestion(competitionId, body.questionId)
-        return NextResponse.json({ ok: true, data: r })
+        data = await deleteQuestion(competitionId, body.questionId)
+        break
       }
       case "deleteRound": {
         if (!body.roundId) return jsonError("VALIDATION", "roundId is required.", 400)
-        const r = await deleteRound(competitionId, body.roundId)
-        return NextResponse.json({ ok: true, data: r })
+        data = await deleteRound(competitionId, body.roundId)
+        break
       }
       case "deleteMedia": {
         if (!body.mediaId) return jsonError("VALIDATION", "mediaId is required.", 400)
-        const r = await deleteMedia(competitionId, body.mediaId)
-        return NextResponse.json({ ok: true, data: r })
+        data = await deleteMedia(competitionId, body.mediaId)
+        break
       }
       case "setQuestionStatus": {
         if (!body.questionId || !body.status) return jsonError("VALIDATION", "questionId and status are required.", 400)
-        const r = await setQuestionStatus(competitionId, body.questionId, body.status)
-        return NextResponse.json({ ok: true, data: r })
+        data = await setQuestionStatus(competitionId, body.questionId, body.status)
+        break
       }
       case "publishAllQuestions": {
         if (!body.moduleId) return jsonError("VALIDATION", "moduleId is required.", 400)
-        const r = await publishAllQuestions(competitionId, body.moduleId)
-        return NextResponse.json({ ok: true, data: r })
+        data = await publishAllQuestions(competitionId, body.moduleId)
+        break
       }
       case "assignQuestionRound": {
         if (!body.questionId) return jsonError("VALIDATION", "questionId is required.", 400)
-        const r = await assignQuestionRound(competitionId, body.questionId, body.roundId ?? null)
-        return NextResponse.json({ ok: true, data: r })
+        data = await assignQuestionRound(competitionId, body.questionId, body.roundId ?? null)
+        break
       }
       // 2026-12-02: the Normal quiz's play mode — rounds-wise or all-in-one
       case "setNormalPlayMode": {
         if (body.playMode !== "rounds" && body.playMode !== "allinone") {
           return jsonError("VALIDATION", "playMode must be rounds or allinone.", 400)
         }
-        const r = await setNormalPlayMode(competitionId, body.playMode)
-        return NextResponse.json({ ok: true, data: r })
+        data = await setNormalPlayMode(competitionId, body.playMode)
+        break
       }
       default:
         return jsonError("UNKNOWN_OP", `Unknown op: ${body.op}`, 400)
     }
+    await audit({
+      competitionId,
+      actorUserId: session.user.id,
+      action: `authoring.${body.op}`,
+      entity: body.questionId ? `Question:${body.questionId}` : body.roundId ? `Round:${body.roundId}` : body.categoryId ? `Category:${body.categoryId}` : undefined,
+      detail: { op: body.op, data },
+    })
+    return NextResponse.json({ ok: true, data })
   } catch (e) {
     return fail(e)
   }
