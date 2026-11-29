@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { AppFooter, LanguageToggle } from "@/components/shell"
 import { NepalGlobeLogo } from "@/components/nepal-globe-logo"
 import { apiPost, errMessage, ApiCallError } from "@/lib/client/api"
+import { fetchSiteContent } from "@/lib/client/site"
 import { useLang } from "@/lib/client/hooks"
 import { t } from "@/lib/i18n"
 import type { Me } from "@/lib/client/hooks"
@@ -29,8 +30,10 @@ import { TriangleAlert, Loader2, LogIn } from "lucide-react"
 
 function routeByRole(role: string, router: ReturnType<typeof useRouter>) {
   // IMPL-3 (single-admin model): OWNER and STAFF are the same "admin" —
-  // both land on /events, the admin's home.
-  if (role === "OWNER" || role === "STAFF") router.replace("/events")
+  // both land on /events, the admin's home. 2026-12-02 two-type model:
+  // platform HOST accounts are event runners — /events too, without the
+  // admin-only powers.
+  if (role === "OWNER" || role === "STAFF" || role === "HOST") router.replace("/events")
   else if (role === "PRESENTER") router.replace("/display")
   else router.replace("/lobby")
 }
@@ -48,6 +51,13 @@ function AdminLoginInner() {
   const { lang } = useLang()
   const router = useRouter()
   const search = useSearchParams()
+  // the admin-replaceable brand mark ("" keeps the built-in NepalGlobeLogo)
+  const [headerLogo, setHeaderLogo] = useState("")
+  useEffect(() => {
+    let alive = true
+    fetchSiteContent().then((c) => { if (alive) setHeaderLogo(c.headerLogoUrl.trim()) })
+    return () => { alive = false }
+  }, [])
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
@@ -121,13 +131,20 @@ function AdminLoginInner() {
       </div>
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center px-4 py-12 sm:px-6">
-        {/* small brand mark */}
+        {/* small brand mark (admin-replaceable via the site content) */}
         <div
           className="qs-brand-mark inline-flex items-center justify-center rounded-full p-[3px]"
           style={{ background: "linear-gradient(135deg, rgba(200,16,46,0.55), rgba(196,150,58,0.75), rgba(62,125,90,0.55))" }}
         >
           <span className="rounded-full bg-ivory p-[2px]">
-            <NepalGlobeLogo size={64} />
+            {headerLogo ? (
+              // admin-configured URL only ever points at in-app media or an
+              // explicit https source (validateLogoUrl on the write path)
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={headerLogo} alt="" width={64} height={64} className="rounded-full object-contain" />
+            ) : (
+              <NepalGlobeLogo size={64} />
+            )}
           </span>
         </div>
         <p className="font-editorial mt-3 text-xl font-semibold tracking-tight text-ink">

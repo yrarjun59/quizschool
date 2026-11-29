@@ -38,10 +38,20 @@ function codeSecret(): string {
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no I, O, 0, 1 — avoid look-alikes
 const CODE_LENGTH = Number(process.env.ACCESS_CODE_LENGTH || 8)
 
-// default enrollment window for a code: 60 minutes
-const CODE_TTL_MINUTES = Number(process.env.ACCESS_CODE_TTL_MINUTES || 60)
-// default event access duration after redemption: 120 minutes (rehearsal)
-const ACCESS_TTL_MINUTES = Number(process.env.EVENT_ACCESS_TTL_MINUTES || 120)
+// 2026-12-02 (owner direction): the login/join window NEVER ends on a timer.
+// It opens when codes are issued / devices join and closes when the ADMIN
+// ends the event — endCompetition/abort/archive already expire unused codes
+// and revoke desks. An explicit ACCESS_CODE_TTL_MINUTES /
+// EVENT_ACCESS_TTL_MINUTES env still enables a wall-clock cap for operators
+// who want one; unset (the default) = no automatic ending.
+function parseTtlMinutes(raw: string | undefined): number | null {
+  const s = (raw ?? "").trim()
+  if (!s) return null
+  const n = Number(s)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+const CODE_TTL_MINUTES = parseTtlMinutes(process.env.ACCESS_CODE_TTL_MINUTES)
+const ACCESS_TTL_MINUTES = parseTtlMinutes(process.env.EVENT_ACCESS_TTL_MINUTES)
 
 /** Normalize any user-typed code: trim, uppercase, strip separators. */
 export function normalizeCode(input: string): string {
@@ -143,7 +153,7 @@ export interface IssuedCode {
   role: "SCHOOL" | "JUDGE" | "HOST"
   schoolId: string | null
   schoolCode: string | null
-  expiresAt: string
+  expiresAt: string | null // null = no automatic ending (admin ends the window)
 }
 
 /**
@@ -157,7 +167,7 @@ export async function generateCodes(params: {
   actorUserId: string
   count: number
   ttlMinutes?: number
-}): Promise<{ generated: number; expiresAt: string; totalUnused: number }> {
+}): Promise<{ generated: number; expiresAt: string | null; totalUnused: number }> {
   const { competitionId, actorUserId } = params
   const count = Math.min(200, Math.max(1, Math.round(params.count)))
 
@@ -177,8 +187,10 @@ export async function generateCodes(params: {
     )
   }
 
-  const ttl = params.ttlMinutes ?? 24 * 60 // codes for a real event live all day
-  const expiresAt = new Date(Date.now() + ttl * 60_000)
+  // 2026-12-02: no automatic expiry — the join window ends when the admin
+  // ends the event; an explicit ttlMinutes (or the env cap) opts back in
+  const ttl = params.ttlMinutes ?? CODE_TTL_MINUTES
+  const expiresAt = ttl ? new Date(Date.now() + ttl * 60_000) : null
 
   for (let i = 0; i < count; i++) {
     const code = await generateUniqueCode(competitionId)
@@ -204,10 +216,10 @@ export async function generateCodes(params: {
     competitionId,
     actorUserId,
     action: "accessCode.generate",
-    detail: { count, expiresAt: expiresAt.toISOString() },
+    detail: { count, expiresAt: expiresAt?.toISOString() ?? null },
   })
 
-  return { generated: count, expiresAt: expiresAt.toISOString(), totalUnused }
+  return { generated: count, expiresAt: expiresAt?.toISOString() ?? null, totalUnused }
 }
 
 /** Read the approvals JSON defensively (unknown keys are ignored). */
@@ -359,8 +371,9 @@ export async function generateSchoolCodes(params: {
     include: { issuedAccessCodes: { where: { status: "issued" } } },
   })
 
-  const ttl = 24 * 60 // codes live all day
-  const expiresAt = new Date(Date.now() + ttl * 60_000)
+  // 2026-12-02: roster-bound codes carry NO automatic expiry either — the
+  // window closes when the admin ends the event
+  const expiresAt: Date | null = null
   let generated = 0
   for (const s of schools) {
     if (s.issuedAccessCodes.length > 0) continue // already has a live code
@@ -459,7 +472,7 @@ export async function issueCode(params: {
 
   const code = await generateUniqueCode(competitionId)
   const ttl = params.ttlMinutes ?? CODE_TTL_MINUTES
-  const expiresAt = new Date(Date.now() + ttl * 60_000)
+  const expiresAt = ttl ? new Date(Date.now() + ttl * 60_000) : null
 
   const row = await db.accessCode.create({
     data: {
@@ -478,7 +491,7 @@ export async function issueCode(params: {
     actorUserId,
     action: "accessCode.issue",
     entity: `AccessCode:${row.id}`,
-    detail: { role, schoolId: school?.id ?? null, expiresAt: expiresAt.toISOString() }, // no code value
+    detail: { role, schoolId: school?.id ?? null, expiresAt: expiresAt?.toISOString() ?? null }, // no code value
   })
 
   return {
@@ -487,7 +500,7 @@ export async function issueCode(params: {
     role,
     schoolId: school?.id ?? null,
     schoolCode: school?.code ?? null,
-    expiresAt: expiresAt.toISOString(),
+    expiresAt: expiresAt?.toISOString() ?? null,
   }
 }
 
@@ -501,7 +514,9 @@ export interface RedeemResult {
   displayName: string
   registryId: string
   requiresApproval: boolean
-  accessExpiresAt: string
+  /** null = the device access window has NO automatic ending — it closes
+   *  when the admin ends the event (or extends it explicitly) */
+  accessExpiresAt: string | null
 }
 
 /** Resolve which joinable event an access code belongs to. The code ALONE
@@ -623,8 +638,12 @@ export async function redeemCode(params: {
     throw new DomainError("CODE_INVALID", "That code is invalid, used or expired.", 401)
   }
 
-  // event access window: default from now, but capped by any existing config
-  const accessEnd = new Date(Date.now() + ACCESS_TTL_MINUTES * 60_000)
+  // event access window: NO automatic ending by default (2026-12-02) — the
+  // window closes when the admin ends the event; an EVENT_ACCESS_TTL_MINUTES
+  // env cap opts back into a wall-clock window
+  const accessEnd = ACCESS_TTL_MINUTES
+    ? new Date(Date.now() + ACCESS_TTL_MINUTES * 60_000)
+    : null
 
   // ONE active lease per slot: revoke prior lease + registry for this slot
   if (row.role === "SCHOOL") {
@@ -756,7 +775,7 @@ export async function redeemCode(params: {
     displayName: schoolName,
     registryId: registry.id,
     requiresApproval: true, // host approval toggle; lobby entry is immediate
-    accessExpiresAt: accessEnd.toISOString(),
+    accessExpiresAt: accessEnd?.toISOString() ?? null,
   }
 }
 

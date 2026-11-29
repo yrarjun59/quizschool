@@ -1,7 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { AppHeader, AppFooter, Brand, LanguageToggle, ConnectionPill } from "@/components/shell"
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
 import { StateLoading, StateError } from "@/components/states"
 import { apiGet, ApiCallError } from "@/lib/client/api"
 import { useLang, useMe, usePolling } from "@/lib/client/hooks"
@@ -18,7 +22,7 @@ import {
   ScrollText, HeartPulse, Search, ChevronLeft, ChevronRight, RefreshCcw,
   CheckCircle2, XCircle, AlertTriangle, Cpu, Database, MonitorSmartphone,
   Timer, ShieldAlert, Activity, BarChart3, LayoutDashboard, Menu,
-  PenLine, Save, Loader2,
+  PenLine, Save, Loader2, Users, Plus, KeyRound, Trash2, Copy,
 } from "lucide-react"
 
 // -----------------------------------------------------------------------
@@ -74,28 +78,58 @@ interface SiteContentValue {
   welcomeMessage: SiteBilingual
   adLine: SiteBilingual
   adEnabled: boolean
-  /** advertiser logo (single string, NOT bilingual) — shown on the
-   *  event-ended screens beside the announcement line */
+  /** advertiser logo (single string, NOT bilingual) — shown beside the
+   *  advertisement line on the welcome + event-ended screens */
   adLogoUrl: string
+  /** thank-you copy on the ending screens + under the winners podium */
+  thankYouLine: SiteBilingual
+  /** header brand logo ("" = built-in NepalGlobeLogo) */
+  headerLogoUrl: string
+  /** footer credit logo ("" = built-in Barna book mark) */
+  footerLogoUrl: string
   footerLine: SiteBilingual
   joinLine: SiteBilingual
 }
 
-type SiteTextField = keyof Omit<SiteContentValue, "adEnabled">
-/** the BILINGUAL fields — adLogoUrl is a plain string and edits through its
- *  own dedicated input, never through the per-language field list */
-type SiteBilingualField = Exclude<SiteTextField, "adLogoUrl">
+/** the single-string logo fields — plain strings, edited through dedicated
+ *  inputs, never through the per-language field list */
+type SiteLogoField = "adLogoUrl" | "headerLogoUrl" | "footerLogoUrl"
 
-const SITE_TEXT_FIELDS: { key: SiteBilingualField; en: string; ne: string; long?: boolean }[] = [
+type SiteTextField = keyof Omit<SiteContentValue, "adEnabled" | SiteLogoField>
+
+const SITE_TEXT_FIELDS: { key: SiteTextField; en: string; ne: string; long?: boolean }[] = [
   { key: "heroTitle", en: "Hero title (the ONE landing line)", ne: "शीर्षक (ल्यान्डिङको एउटै लाइन)" },
-  { key: "heroSub", en: "Hero subtitle (kept in storage; not rendered on the landing)", ne: "उपशीर्षक (सुरक्षित; ल्यान्डिङमा देखिँदैन)", long: true },
-  { key: "welcomeMessage", en: "Welcome message (kept in storage; not rendered on the landing)", ne: "स्वागत सन्देश (सुरक्षित; ल्यान्डिङमा देखिँदैन)", long: true },
-  { key: "adLine", en: "Announcement line (shown on the event-ended screens with the advertiser logo)", ne: "घोषणा पङ्क्ति (कार्यक्रम-समाप्ति स्क्रिनमा विज्ञापक लोगोसँगै देखिन्छ)" },
+  { key: "heroSub", en: "Hero subtitle (small line under the landing hero)", ne: "उपशीर्षक (ल्यान्डिङ हिरो मुनिको सानो पङ्क्ति)", long: true },
+  { key: "welcomeMessage", en: "Welcome message (projector welcome screen, before start)", ne: "स्वागत सन्देश (प्रोजेक्टर स्वागत स्क्रिन, सुरु हुनु अघि)", long: true },
+  { key: "adLine", en: "Advertisement line (landing strip + welcome + ending screens, with the advertiser logo)", ne: "विज्ञापन पङ्क्ति (ल्यान्डिङ पट्टी + स्वागत + समाप्ति स्क्रिन, विज्ञापक लोगोसँगै)" },
+  { key: "thankYouLine", en: "Thank-you message (ending screen + under the winners podium)", ne: "धन्यवाद सन्देश (समाप्ति स्क्रिन + विजेता पोडियममुनि)", long: true },
   { key: "joinLine", en: "Join prompt (landing CTA)", ne: "सामेल हुने सन्देश (CTA)" },
   { key: "footerLine", en: "Footer line", ne: "फुटर पङ्क्ति" },
 ]
 
-type Section = "overview" | "health" | "audit" | "stats" | "content"
+/** The editable logo URLs (single strings, not bilingual). */
+const SITE_LOGO_FIELDS: { key: SiteLogoField; en: string; ne: string; hint: string; hintNe: string }[] = [
+  {
+    key: "headerLogoUrl",
+    en: "Header logo URL", ne: "हेडर लोगो URL",
+    hint: "Replaces the built-in globe mark in headers (landing, login, app).",
+    hintNe: "हेडरहरूमा बनिएको ग्लोब चिन्हको सट्टा।",
+  },
+  {
+    key: "footerLogoUrl",
+    en: "Footer logo URL", ne: "फुटर लोगो URL",
+    hint: "Replaces the built-in Barna book mark in footers.",
+    hintNe: "फुटरहरूमा बनिएको बर्ना चिन्हको सट्टा।",
+  },
+  {
+    key: "adLogoUrl",
+    en: "Advertiser logo URL", ne: "विज्ञापक लोगो URL",
+    hint: "Shown beside the advertisement line on the welcome + ending screens.",
+    hintNe: "स्वागत + समाप्ति स्क्रिनमा विज्ञापन पङ्क्तिसँगै देखिन्छ।",
+  },
+]
+
+type Section = "overview" | "health" | "audit" | "stats" | "content" | "hosts"
 
 function fmtUptime(sec: number): string {
   const d = Math.floor(sec / 86400)
@@ -107,9 +141,26 @@ function fmtUptime(sec: number): string {
 }
 
 export default function AdminPage() {
+  // useSearchParams() requires a Suspense boundary during static prerender
+  return (
+    <Suspense fallback={<StateLoading />}>
+      <AdminWorkspace />
+    </Suspense>
+  )
+}
+
+const SECTION_IDS: Section[] = ["overview", "health", "audit", "stats", "content", "hosts"]
+
+function AdminWorkspace() {
   const { lang } = useLang()
   const me = useMe()
-  const [section, setSection] = useState<Section>("overview")
+  // deep-link support: /admin?section=content (the events dashboard's
+  // admin-features bar links straight into each section)
+  const sectionQuery = useSearchParams()
+  const [section, setSection] = useState<Section>(() => {
+    const s = sectionQuery.get("section")
+    return (SECTION_IDS as string[]).includes(s ?? "") ? (s as Section) : "overview"
+  })
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // -------- shared health polling (drives overview + health sections)
@@ -178,14 +229,18 @@ export default function AdminPage() {
     redirectTo: () => {
       if (!me) return "/"
       if (me !== "loading" && me.platformRole === "SCHOOL") return "/lobby"
+      // 2026-12-02 two-type model: /admin is the ADMIN workspace — platform
+      // hosts run events on /events and hold none of these admin features
+      if (me !== "loading" && me.platformRole === "HOST") return "/events"
       return null
     },
   })
 
   if (loading || me === "loading" || !me) return <StateLoading />
 
-  const isStaff = me.platformRole === "OWNER" || me.platformRole === "STAFF" || me.platformRole === "HOST"
-  if (!isStaff) {
+  // the admin seat only — platform hosts were redirected above
+  const isAdmin = me.platformRole === "OWNER" || me.platformRole === "STAFF"
+  if (!isAdmin) {
     return (
       <div className="flex min-h-screen flex-col bg-paper">
         <AppHeader connected><Brand /><nav className="ml-auto"><LanguageToggle /></nav></AppHeader>
@@ -197,15 +252,16 @@ export default function AdminPage() {
     )
   }
 
-  // -------- site content editor helpers (staff can read, owner/host can save)
+  // -------- site content editor helpers (GET /api/site is public so the
+  // form always loads; saving requires the admin — a 403 flips siteForbidden)
   const siteLocked = siteForbidden
   const siteDirty = !!site && !!siteDraft && (
     siteDraft.adEnabled !== site.adEnabled ||
-    siteDraft.adLogoUrl !== site.adLogoUrl ||
+    SITE_LOGO_FIELDS.some((f) => siteDraft[f.key] !== site[f.key]) ||
     SITE_TEXT_FIELDS.some((f) => siteDraft[f.key].en !== site[f.key].en || siteDraft[f.key].ne !== site[f.key].ne)
   )
 
-  const setSiteText = (key: SiteBilingualField, l: "en" | "ne", v: string) => {
+  const setSiteText = (key: SiteTextField, l: "en" | "ne", v: string) => {
     setSiteDraft((cur) => {
       if (!cur) return cur
       const next: SiteContentValue = { ...cur }
@@ -223,7 +279,9 @@ export default function AdminPage() {
       }
     }
     if (siteDraft.adEnabled !== site.adEnabled) patch.adEnabled = siteDraft.adEnabled
-    if (siteDraft.adLogoUrl !== site.adLogoUrl) patch.adLogoUrl = siteDraft.adLogoUrl.trim()
+    for (const f of SITE_LOGO_FIELDS) {
+      if (siteDraft[f.key] !== site[f.key]) patch[f.key] = siteDraft[f.key].trim()
+    }
     if (Object.keys(patch).length === 0) return
     setSiteBusy(true)
     try {
@@ -260,8 +318,13 @@ export default function AdminPage() {
     { id: "stats", label: "Statistics", labelNe: "तथ्याङ्क", icon: <BarChart3 size={15} aria-hidden /> },
     {
       id: "content", label: "Site content", labelNe: "साइट सामग्री",
-      hint: "Public page copy — hero, welcome, join.", hintNe: "सार्वजनिक पेजका सामग्री।",
+      hint: "Ads, welcome, thank-you, footer, logos.", hintNe: "विज्ञापन, स्वागत, धन्यवाद, फुटर, लोगो।",
       icon: <PenLine size={15} aria-hidden />,
+    },
+    {
+      id: "hosts", label: "Hosts & accounts", labelNe: "होस्ट र खाताहरू",
+      hint: "Create host accounts.", hintNe: "होस्ट खाता सिर्जना।",
+      icon: <Users size={15} aria-hidden />,
     },
   ]
 
@@ -724,7 +787,7 @@ export default function AdminPage() {
                   {siteLocked && (
                     <div className="flex items-start gap-2 rounded-[12px] border border-gold/50 bg-gold/10 p-3 text-xs font-semibold leading-5 text-[#8a6a1f]">
                       <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
-                      <span>{lang === "ne" ? "सार्वजनिक पेज सम्पादन गर्न मालिक वा होस्ट मात्र।" : "Only the owner or a host can edit the public page."}</span>
+                      <span>{lang === "ne" ? "सार्वजनिक पेज सम्पादन गर्न एडमिन मात्र — होस्ट खाताले पाउँदैन।" : "Only the admin can edit the public page — host accounts cannot."}</span>
                     </div>
                   )}
 
@@ -746,6 +809,10 @@ export default function AdminPage() {
                     </p>
                     <p className="mt-3 text-sm font-semibold text-leaf">
                       {siteDraft.joinLine[lang] || "—"}
+                    </p>
+                    {/* the ending screens' thank-you beat */}
+                    <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#8a6a1f]">
+                      {siteDraft.thankYouLine[lang] || "—"}
                     </p>
                   </div>
 
@@ -851,29 +918,30 @@ export default function AdminPage() {
                           />
                         </div>
 
-                        {/* advertiser logo (single string): shown beside the
-                            announcement line on the event-ended screens */}
-                        <div>
-                          <Label htmlFor="sc-ad-logo" className="text-xs">
-                            {lang === "ne"
-                              ? "विज्ञापक लोगो URL (कार्यक्रम-समाप्ति स्क्रिनमा घोषणा पङ्क्तिसँगै देखिन्छ)"
-                              : "Advertiser logo URL (shown beside the announcement line on the event-ended screens)"}
-                          </Label>
-                          <Input
-                            id="sc-ad-logo"
-                            maxLength={500}
-                            disabled={siteLocked}
-                            placeholder="/api/media/… or https://…"
-                            value={siteDraft.adLogoUrl}
-                            onChange={(e) => setSiteDraft({ ...siteDraft, adLogoUrl: e.target.value })}
-                            className="h-9 rounded-[10px] bg-ivory text-sm"
-                          />
-                          <p className="mt-0.5 text-[11px] text-secondary-slate">
-                            {lang === "ne"
-                              ? "एप-भित्रको मिडिया पथ (/api/media/…) वा पूर्ण https लिङ्क; खाली राख्दा लोगो देखिँदैन।"
-                              : "An in-app media path (/api/media/…) or a full https link; leave empty for no logo."}
-                          </p>
-                        </div>
+                        {/* the editable logo URLs (single strings): header
+                            brand, footer credit, advertiser */}
+                        {SITE_LOGO_FIELDS.map((f) => (
+                          <div key={f.key}>
+                            <Label htmlFor={`sc-${f.key}`} className="text-xs">
+                              {lang === "ne" ? f.ne : f.en}
+                            </Label>
+                            <Input
+                              id={`sc-${f.key}`}
+                              maxLength={500}
+                              disabled={siteLocked}
+                              placeholder="/api/media/… or https://…"
+                              value={siteDraft[f.key]}
+                              onChange={(e) => setSiteDraft({ ...siteDraft, [f.key]: e.target.value })}
+                              className="h-9 rounded-[10px] bg-ivory text-sm"
+                            />
+                            <p className="mt-0.5 text-[11px] text-secondary-slate">
+                              {lang === "ne" ? f.hintNe : f.hint}{" "}
+                              {lang === "ne"
+                                ? "एप-भित्रको मिडिया पथ (/api/media/…) वा पूर्ण https लिङ्क; खाली राख्दा बनिएको चिन्ह देखिन्छ।"
+                                : "An in-app media path (/api/media/…) or a full https link; leave empty for the built-in mark."}
+                            </p>
+                          </div>
+                        ))}
                       </div>
                     </div>
 
@@ -899,6 +967,9 @@ export default function AdminPage() {
               )}
             </div>
           )}
+
+          {/* ================= HOSTS ================= */}
+          {section === "hosts" && <HostsSection lang={lang} />}
         </div>
       </div>
 
@@ -956,6 +1027,344 @@ export default function AdminPage() {
       )}
 
       <AppFooter />
+    </div>
+  )
+}
+
+// ================================================================ hosts & accounts
+
+/**
+ * HostsSection (2026-12-02 two-type model) — the ADMIN's account panel:
+ * "admin can create hosts — that's it". Lists every account, creates HOST
+ * accounts (plus presenter/school device accounts), resets passwords,
+ * rotates direct-login links, deactivates and deletes. Delegated hosts
+ * never see this section (the /admin gate redirects them to /events).
+ */
+interface UserRow {
+  id: string
+  username: string
+  displayName: string
+  platformRole: string
+  isRehearsal: boolean
+  active: boolean
+  note: string | null
+  createdAt: string
+  loginToken: string | null
+}
+
+const ROLE_CHIP: Record<string, { label: string; cls: string }> = {
+  OWNER: { label: "Admin (owner)", cls: "border-crimson/40 bg-crimson/10 text-crimson" },
+  STAFF: { label: "Admin", cls: "border-crimson/30 bg-crimson/5 text-crimson/80" },
+  HOST: { label: "Host", cls: "border-leaf/40 bg-soft-green text-leaf" },
+  PRESENTER: { label: "Presenter", cls: "border-gold/40 bg-gold/10 text-[#8a6a1f]" },
+  SCHOOL: { label: "School device", cls: "border-border bg-muted-sand text-secondary-slate" },
+}
+
+function HostsSection({ lang }: { lang: "en" | "ne" }) {
+  const [users, setUsers] = useState<UserRow[] | null>(null)
+  const [loadErr, setLoadErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  // create form
+  const [newName, setNewName] = useState("")
+  const [newUsername, setNewUsername] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [newRole, setNewRole] = useState<"HOST" | "PRESENTER" | "SCHOOL" | "STAFF">("HOST")
+
+  // one-time secret (password / login link) shown after an action
+  const [secret, setSecret] = useState<{ title: string; value: string } | null>(null)
+  // reset-password dialog target
+  const [resetTarget, setResetTarget] = useState<UserRow | null>(null)
+  const [resetPassword, setResetPassword] = useState("")
+  // delete confirm target
+  const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null)
+
+  const loadUsers = useCallback(() => {
+    apiGet<{ users: UserRow[] }>("/api/users")
+      .then((r) => { setUsers(r.users ?? []); setLoadErr(null) })
+      .catch((e) => setLoadErr(e instanceof ApiCallError ? e.message : "Failed to load accounts"))
+  }, [])
+
+  useEffect(() => { loadUsers() }, [loadUsers])
+
+  const call2 = async (method: string, body: unknown) => {
+    setBusy(true)
+    try {
+      const res = await fetch("/api/users", {
+        method,
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      return { status: res.status, json: await res.json().catch(() => null) }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const createHost = async () => {
+    const r = await call2("POST", {
+      username: newUsername.trim(),
+      displayName: newName.trim(),
+      password: newPassword.trim() || undefined,
+      platformRole: newRole,
+    })
+    if (r.status === 200 && r.json?.data?.username) {
+      setSecret({
+        title: lang === "ne"
+          ? `${r.json.data.username} को लागि पासवर्ड सिर्जना भयो — अहिले नै सुरक्षित गर्नुहोस्`
+          : `Password created for ${r.json.data.username} — copy it now, shown only once`,
+        value: r.json.data.password,
+      })
+      setNewName(""); setNewUsername(""); setNewPassword("")
+      loadUsers()
+      toast({ description: lang === "ne" ? "खाता सिर्जना भयो" : "Account created" })
+    } else {
+      toast({ variant: "destructive", description: r.json?.error?.message ?? "Could not create the account." })
+    }
+  }
+
+  const patchUser = async (body: Record<string, unknown>, okMsg: string) => {
+    const r = await call2("PATCH", body)
+    const loginToken: string | undefined = r.json?.data?.loginToken
+    if (r.status === 200) {
+      if (loginToken) {
+        setSecret({
+          title: lang === "ne"
+            ? "नयाँ साइन-इन लिङ्क — पुरानो लिङ्क अब काम गर्दैन"
+            : "New sign-in link — the old link stopped working",
+          value: `/login?via=${loginToken}`,
+        })
+      }
+      loadUsers()
+      toast({ description: okMsg })
+    } else {
+      toast({ variant: "destructive", description: r.json?.error?.message ?? "The change failed." })
+    }
+    return r.status === 200
+  }
+
+  const deleteUser = async (u: UserRow) => {
+    const r = await call2("DELETE", { userId: u.id })
+    if (r.status === 200) {
+      loadUsers()
+      toast({ description: lang === "ne" ? "खाता मेटियो" : "Account deleted" })
+    } else {
+      toast({ variant: "destructive", description: r.json?.error?.message ?? "Could not delete the account." })
+    }
+    setDeleteTarget(null)
+  }
+
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+
+  return (
+    <div className="mt-6 space-y-4">
+      {/* create form — HOST is the default account type */}
+      <div className="rounded-[16px] border border-leaf/30 bg-soft-green/40 p-4">
+        <p className="text-sm font-bold text-ink">
+          {lang === "ne" ? "नयाँ खाता सिर्जना गर्नुहोस्" : "Create a new account"}
+        </p>
+        <p className="mt-0.5 text-[11px] text-secondary-slate">
+          {lang === "ne"
+            ? "होस्ट खाताले कार्यक्रमहरू चलाउँछ — तर विज्ञापन/स्वागत/धन्यवाद स्क्रिन, ब्रान्डिङ, स्वास्थ्य/लेखा र खाता व्यवस्थापन एडमिनको मात्र सुविधा हो।"
+            : "A host account runs events — but the ad/welcome/thank-you screens, branding, health/audit and account management stay admin-only."}
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="h-name" className="text-xs">{lang === "ne" ? "प्रदर्शन नाम" : "Display name"}</Label>
+            <Input id="h-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Quiz Host 2" className="h-9 rounded-[10px] bg-ivory text-sm" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="h-user" className="text-xs">{lang === "ne" ? "लगइन नाम" : "Username"}</Label>
+            <Input id="h-user" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} placeholder="host2" className="h-9 rounded-[10px] bg-ivory text-sm" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="h-pass" className="text-xs">{lang === "ne" ? "पासवर्ड (खाली = स्वतः)" : "Password (empty = auto)"}</Label>
+            <Input id="h-pass" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" className="h-9 rounded-[10px] bg-ivory text-sm" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="h-role" className="text-xs">{lang === "ne" ? "खाता प्रकार" : "Account type"}</Label>
+            <select
+              id="h-role"
+              value={newRole}
+              onChange={(e) => setNewRole(e.target.value as typeof newRole)}
+              className="h-9 w-full rounded-[10px] border border-input bg-ivory px-2 text-sm"
+            >
+              <option value="HOST">Host</option>
+              <option value="PRESENTER">Presenter</option>
+              <option value="SCHOOL">School device</option>
+              <option value="STAFF">Admin (staff)</option>
+            </select>
+          </div>
+          <div className="flex items-end">
+            <Button className="w-full rounded-[10px]" disabled={busy || newName.trim().length < 3 || newUsername.trim().length < 3} onClick={createHost}>
+              <Plus size={14} aria-hidden /> {lang === "ne" ? "सिर्जना" : "Create"}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* one-time secret (password / login link) */}
+      {secret && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-gold/50 bg-gold/10 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold leading-5 text-[#8a6a1f]">{secret.title}</p>
+            <p className="mt-1 break-all font-mono text-sm font-bold text-ink">{secret.value}</p>
+          </div>
+          <Button
+            variant="outline" size="sm" className="rounded-[10px]"
+            onClick={() => { void navigator.clipboard?.writeText(secret.value); toast({ description: lang === "ne" ? "कपी भयो" : "Copied" }) }}
+          >
+            <Copy size={13} aria-hidden /> {lang === "ne" ? "कपी" : "Copy"}
+          </Button>
+          <Button variant="ghost" size="sm" className="rounded-[10px]" onClick={() => setSecret(null)}>
+            {lang === "ne" ? "लुकाउनुहोस्" : "Hide"}
+          </Button>
+        </div>
+      )}
+
+      {/* the account list */}
+      {loadErr ? (
+        <StateError message={loadErr} retry={loadUsers} />
+      ) : !users ? (
+        <StateLoading />
+      ) : (
+        <div className="overflow-x-auto rounded-[16px] border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-secondary-slate">
+                <th className="py-2.5 pl-4 pr-3 font-semibold">{lang === "ne" ? "खाता" : "Account"}</th>
+                <th className="py-2.5 pr-3 font-semibold">{lang === "ne" ? "प्रकार" : "Type"}</th>
+                <th className="py-2.5 pr-3 font-semibold">{lang === "ne" ? "अवस्था" : "Status"}</th>
+                <th className="py-2.5 pr-3 font-semibold">{lang === "ne" ? "सिर्जना" : "Created"}</th>
+                <th className="py-2.5 pr-4 text-right font-semibold">{lang === "ne" ? "कार्यहरू" : "Actions"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => {
+                const chip = ROLE_CHIP[u.platformRole] ?? { label: u.platformRole, cls: "border-border bg-muted-sand text-secondary-slate" }
+                return (
+                  <tr key={u.id} className="border-b border-border/60 last:border-0">
+                    <td className="py-2.5 pl-4 pr-3">
+                      <p className="font-semibold text-ink">{u.displayName}</p>
+                      <p className="font-mono text-[11px] text-secondary-slate">{u.username}</p>
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${chip.cls}`}>{chip.label}</span>
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {u.active
+                        ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-leaf"><CheckCircle2 size={13} aria-hidden /> {lang === "ne" ? "सक्रिय" : "Active"}</span>
+                        : <span className="inline-flex items-center gap-1 text-xs font-semibold text-destructive"><XCircle size={13} aria-hidden /> {lang === "ne" ? "बन्द" : "Disabled"}</span>}
+                    </td>
+                    <td className="py-2.5 pr-3 text-xs text-secondary-slate">{new Date(u.createdAt).toLocaleDateString()}</td>
+                    <td className="py-2.5 pr-4">
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        <Button
+                          variant="outline" size="sm" className="h-7 rounded-[8px] text-[11px]"
+                          disabled={busy}
+                          title={lang === "ne" ? "पासवर्ड रिसेट" : "Reset password"}
+                          onClick={() => { setResetTarget(u); setResetPassword("") }}
+                        >
+                          <KeyRound size={12} aria-hidden />
+                        </Button>
+                        <Button
+                          variant="outline" size="sm" className="h-7 rounded-[8px] text-[11px]"
+                          disabled={busy}
+                          title={lang === "ne" ? "साइन-इन लिङ्क बनाउनुहोस्" : "Issue a sign-in link"}
+                          onClick={() => void patchUser({ userId: u.id, rotateLoginToken: true }, lang === "ne" ? "लिङ्क बन्यो" : "Link issued")}
+                        >
+                          <Copy size={12} aria-hidden />
+                        </Button>
+                        <Button
+                          variant="outline" size="sm" className="h-7 rounded-[8px] text-[11px]"
+                          disabled={busy}
+                          onClick={() => void patchUser({ userId: u.id, active: !u.active }, u.active ? (lang === "ne" ? "खाता बन्द गरियो" : "Account disabled") : (lang === "ne" ? "खाता खुल्यो" : "Account enabled"))}
+                        >
+                          {u.active ? (lang === "ne" ? "बन्द" : "Disable") : (lang === "ne" ? "खोल्नुहोस्" : "Enable")}
+                        </Button>
+                        <Button
+                          variant="outline" size="sm" className="h-7 rounded-[8px] text-[11px] text-destructive"
+                          disabled={busy}
+                          onClick={() => setDeleteTarget(u)}
+                        >
+                          <Trash2 size={12} aria-hidden />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* reset-password dialog */}
+      <Dialog open={!!resetTarget} onOpenChange={(o) => { if (!o) setResetTarget(null) }}>
+        <DialogContent className="rounded-[18px] sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="font-editorial">
+              {lang === "ne" ? `${resetTarget?.displayName ?? ""} को पासवर्ड रिसेट` : `Reset the password for ${resetTarget?.displayName ?? ""}`}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === "ne" ? "कम्तीमा ८ अक्षरको नयाँ पासवर्ड लेख्नुहोस्。" : "Enter a new password (at least 8 characters)."}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={resetPassword}
+            onChange={(e) => setResetPassword(e.target.value)}
+            placeholder="••••••••"
+            className="rounded-[10px] bg-ivory"
+          />
+          <DialogFooter>
+            <Button variant="outline" className="rounded-[10px]" onClick={() => setResetTarget(null)}>
+              {lang === "ne" ? "रद्द" : "Cancel"}
+            </Button>
+            <Button
+              className="rounded-[10px]"
+              disabled={busy || resetPassword.length < 8}
+              onClick={async () => {
+                if (await patchUser({ userId: resetTarget!.id, password: resetPassword }, lang === "ne" ? "पासवर्ड बदलियो" : "Password changed")) {
+                  setResetTarget(null)
+                }
+              }}
+            >
+              {lang === "ne" ? "रिसेट" : "Reset"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* delete confirm dialog */}
+      <Dialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null) }}>
+        <DialogContent className="rounded-[18px] sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="font-editorial">
+              {lang === "ne" ? `${deleteTarget?.displayName ?? ""} मेट्ने हो?` : `Delete ${deleteTarget?.displayName ?? ""}?`}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === "ne"
+                ? "खाता र यसका सत्रहरू मेटिन्छन्; अडिट अभिलेख रहन्छ। चालु कार्यक्रम चलाइरहेको खाता मेट्न मिल्दैन।"
+                : "The account and its sessions are removed; the audit trail survives. Accounts still running live events cannot be deleted."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-[10px]" onClick={() => setDeleteTarget(null)}>
+              {lang === "ne" ? "रद्द" : "Cancel"}
+            </Button>
+            <Button variant="destructive" className="rounded-[10px]" disabled={busy} onClick={() => deleteTarget && void deleteUser(deleteTarget)}>
+              <Trash2 size={14} aria-hidden /> {lang === "ne" ? "मेट्नुहोस्" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <p className="text-[11px] text-secondary-slate">
+        {lang === "ne"
+          ? "साइन-इन लिङ्क शैली: /login?via=… — LAN मा पासवर्ड नटाइकै प्रवेशका लागि।"
+          : "Sign-in links look like /login?via=… — LAN entry without typing a password."}
+      </p>
     </div>
   )
 }

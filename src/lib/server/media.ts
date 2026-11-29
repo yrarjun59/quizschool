@@ -100,6 +100,12 @@ export async function storeMedia(params: {
   file: File
 }): Promise<StoredMedia> {
   const { competitionId, uploaderId, file } = params
+  // fail closed: the storage directory is keyed on competitionId — a stray
+  // or forged path-ish id must never escape STORAGE_ROOT (path-traversal
+  // hardening; real ids are bare cuids)
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(competitionId)) {
+    throw new DomainError("VALIDATION", "Malformed competition id.", 400)
+  }
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new DomainError("MEDIA_TOO_LARGE", `File exceeds the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB limit.`, 413)
   }
@@ -164,6 +170,12 @@ export async function storeMedia(params: {
 export function mediaPath(competitionId: string, storageKey: string): string {
   // storageKey is server-generated [a-f0-9]{24}(\.\w+)? — still, be strict:
   if (!/^[a-f0-9]{24}\.[a-z0-9]{2,5}$/.test(storageKey)) {
+    throw new DomainError("BAD_STORAGE_KEY", "Invalid storage key.", 400)
+  }
+  // competitionId keys the storage directory — a stray or forged path-ish
+  // id must never escape STORAGE_ROOT (path-traversal hardening; real ids
+  // are bare cuids)
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(competitionId)) {
     throw new DomainError("BAD_STORAGE_KEY", "Invalid storage key.", 400)
   }
   return path.join(STORAGE_ROOT, competitionId, storageKey)

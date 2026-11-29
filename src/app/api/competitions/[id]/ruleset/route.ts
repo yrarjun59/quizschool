@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import {getSession, jsonError, readBody, sameOrigin} from "@/lib/server/auth"
-import { requireRole, DomainError , resolveCompetition, isPlatformAdmin } from "@/lib/server/competition"
+import { requireRole, DomainError , resolveCompetition, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 import {
   readRuleset, writeRuleValues, transitionRuleset, missingRuleFields,
   confirmRulebook, missingRuleFieldsFor,
@@ -64,9 +64,10 @@ export async function POST(
 
 
   const user = await db.user.findUnique({ where: { id: session.user.id } })
-  // single-admin model: OWNER and STAFF are the same seat — either may draft
-  // AND transition (approve/lock) the rulebooks
-  const isOwner = isPlatformAdmin(user)
+  // 2026-12-02 two-type model: the admin AND platform-host accounts hold
+  // full rulebook authority (draft → approve/lock is part of running an
+  // event); membership-level co-hosts keep the restricted draft-only path
+  const isOwner = isPlatformAdmin(user) || isPlatformHost(user)
 
   // hosts may draft values; only owner transitions to approved/locked
   const role = await requireRole(session.user.id, competitionId, ["HOST", "OWNER"])

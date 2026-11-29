@@ -9,7 +9,9 @@ interface CreateAccountBody {
   username: string
   displayName: string
   password: string
-  platformRole: "STAFF" | "SCHOOL" | "PRESENTER"
+  // 2026-12-02 two-type model: HOST is the account type the admin creates
+  // for event runners; STAFF remains the (legacy alias of) the admin seat
+  platformRole: "STAFF" | "HOST" | "SCHOOL" | "PRESENTER"
   competitionId?: string
   schoolId?: string
 }
@@ -17,7 +19,7 @@ interface CreateAccountBody {
 interface UpdateAccountBody {
   userId: string
   displayName?: string
-  platformRole?: "STAFF" | "SCHOOL" | "PRESENTER"
+  platformRole?: "STAFF" | "HOST" | "SCHOOL" | "PRESENTER"
   active?: boolean
   password?: string
   /** rotate the direct-login link token (/login?via=…) */

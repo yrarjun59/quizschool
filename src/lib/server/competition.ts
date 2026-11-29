@@ -46,14 +46,22 @@ async function expireUnusedCodes(competitionId: string) {
 // ---------------------------------------------------------------- role resolution
 
 /** 2025-11-28 single-admin model: OWNER and STAFF are the SAME admin seat.
- * Any platform admin implicitly holds HOST/OWNER powers on EVERY event —
- * there is exactly one host/admin in the new UX. */
+ * Any platform admin implicitly holds HOST/OWNER powers on EVERY event.
+ * 2026-12-02 two-type model: HOST is a SEPARATE platform account type the
+ * admin creates — hosts run events but never hold the admin-only powers
+ * (site content/branding, accounts, health/audit, event deletion). */
 export function isPlatformAdmin(user: { platformRole: string; canProvision?: boolean } | null | undefined): boolean {
   if (!user) return false
   return (
     user.platformRole === "STAFF" ||
     (user.platformRole === "OWNER" && (user.canProvision ?? false))
   )
+}
+
+/** A platform HOST account: event-running authority on every event, but
+ * never the admin-only platform powers. */
+export function isPlatformHost(user: { platformRole: string } | null | undefined): boolean {
+  return user?.platformRole === "HOST"
 }
 
 export async function resolveRoles(userId: string, competitionId: string) {
@@ -72,10 +80,10 @@ export async function requireRole(
 ): Promise<{ ok: true; schoolId: string | null } | { ok: false; code: string; message: string }> {
   const { roles, schoolId } = await resolveRoles(userId, competitionId)
   if (roles.length === 0) {
-    // the single admin (OWNER/STAFF) implicitly governs ANY event — not only
-    // the ones they created. This only satisfies wanted-lists that already
-    // include "OWNER" or "HOST"; participant roles (SCHOOL/JUDGE/PRESENTER)
-    // are never impersonated.
+    // the admin (OWNER/STAFF) implicitly governs ANY event — not only the
+    // ones they created. A platform HOST account implicitly holds HOST on
+    // every event too, but can never satisfy an OWNER-only wanted-list.
+    // Participant roles (SCHOOL/JUDGE/PRESENTER) are never impersonated.
     if (wanted.includes("OWNER") || wanted.includes("HOST")) {
       const u = await db.user.findUnique({
         where: { id: userId },
@@ -84,18 +92,25 @@ export async function requireRole(
       if (isPlatformAdmin(u)) {
         return { ok: true, schoolId }
       }
+      if (isPlatformHost(u) && wanted.includes("HOST")) {
+        return { ok: true, schoolId }
+      }
     }
     return { ok: false, code: "FORBIDDEN_NOT_MEMBER", message: "You are not a member of this event." }
   }
   if (!wanted.some((r) => roles.includes(r))) {
     // a platform admin also passes HOST/OWNER wanted-lists even when their
-    // membership on this event carries another role
+    // membership on this event carries another role; a platform HOST passes
+    // HOST wanted-lists only
     if (wanted.includes("OWNER") || wanted.includes("HOST")) {
       const u = await db.user.findUnique({
         where: { id: userId },
         select: { platformRole: true, canProvision: true },
       })
       if (isPlatformAdmin(u)) {
+        return { ok: true, schoolId }
+      }
+      if (isPlatformHost(u) && wanted.includes("HOST")) {
         return { ok: true, schoolId }
       }
     }

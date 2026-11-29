@@ -5,6 +5,7 @@ import Image from "next/image"
 import { Brand } from "@/components/shell"
 import { apiGet } from "@/lib/client/api"
 import { useLang, usePolling } from "@/lib/client/hooks"
+import { pickBilingual, useSiteContent, type SiteContentPublic } from "@/lib/client/site"
 import type { CompetitionDetail } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import {
@@ -39,6 +40,9 @@ interface PublicCodesSheet {
 export default function PublicDisplay() {
   const { lang } = useLang()
   const [fullscreen, setFullscreen] = useState(false)
+  // the admin-editable welcome / thank-you / advertisement copy + logos —
+  // polled so projector edits appear live
+  const site = useSiteContent()
 
   // projector links may pin a specific event: /display?event=<code or id>
   const [linkedEventId] = useState<string | null>(() => {
@@ -186,15 +190,15 @@ export default function PublicDisplay() {
               ) : comp.lifecycle === "running" || comp.lifecycle === "paused" ? (
                 <LiveBoard comp={comp} lang={lang} paused={comp.lifecycle === "paused"} />
               ) : comp.lifecycle === "released" ? (
-                <ReleasedBoard comp={comp} lang={lang} />
+                <ReleasedBoard comp={comp} lang={lang} site={site} />
               ) : ["finished", "finalized", "archived"].includes(comp.lifecycle) ? (
                 /* 2026-12-02: the host clicked Finish → the room sees the
                     ENDING screen ("this event has ended" + winner congrats +
                     advertiser block) immediately — "check back shortly" was
                     the wrong message for a concluded event. */
-                <ThankYouBoard comp={comp} lang={lang} />
+                <ThankYouBoard comp={comp} lang={lang} site={site} />
               ) : preStart ? (
-                <WelcomeBoard comp={comp} lang={lang} />
+                <WelcomeBoard comp={comp} lang={lang} site={site} />
               ) : (
                 <IntermissionBoard comp={comp} lang={lang} />
               )}
@@ -203,7 +207,9 @@ export default function PublicDisplay() {
         )}
       </main>
 
-      {/* modern slim footer (dark variant): glass pill on a gold hairline */}
+      {/* modern slim footer (dark variant): glass pill on a gold hairline.
+          The credit line AND the credit logo are admin-editable (site
+          content); the built-in values are the fallback. */}
       <footer className="mt-auto w-full" role="contentinfo">
         <div
           aria-hidden
@@ -212,16 +218,28 @@ export default function PublicDisplay() {
         />
         <div className="mx-auto flex w-full max-w-[1600px] items-center justify-center px-4 py-2">
           <p className="flex items-center gap-2.5 rounded-full border border-gold/40 bg-gold/10 px-4 py-1 backdrop-blur-sm">
-            <Image
-              src="/brand/barna-book.png"
-              alt="Barna mark"
-              width={28}
-              height={13}
-              className="shrink-0 rounded-[3px] object-contain"
-              unoptimized
-            />
+            {site?.footerLogoUrl?.trim() ? (
+              // admin-configured URL only ever points at in-app media or an
+              // explicit https source (validateLogoUrl on the write path)
+              <img
+                src={site.footerLogoUrl.trim()}
+                alt="Footer mark"
+                width={28}
+                height={15}
+                className="shrink-0 max-w-[120px] rounded-[3px] object-contain"
+              />
+            ) : (
+              <Image
+                src="/brand/barna-book.png"
+                alt="Barna mark"
+                width={28}
+                height={13}
+                className="shrink-0 rounded-[3px] object-contain"
+                unoptimized
+              />
+            )}
             <span className="text-center text-[10.5px] font-bold tracking-[0.05em] text-ivory/85">
-              System imagined & built by Barna
+              {site ? pickBilingual(site.footerLine, lang) || "System imagined & built by Barna" : "System imagined & built by Barna"}
             </span>
           </p>
         </div>
@@ -293,8 +311,16 @@ function ElapsedTimer({
 
 /* ---------------------------------------------------------------- welcome (before start) */
 
-function WelcomeBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne" }) {
+/**
+ * WelcomeBoard — the pre-start welcome screen. The welcome copy and the
+ * announcement/advertisement strip (logo + message) are admin-editable
+ * through the site content (Admin → Site content) and update live.
+ */
+function WelcomeBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "en" | "ne"; site: SiteContentPublic | null }) {
   const readyCount = comp.schools.filter((s) => s.ready).length
+  const welcomeLine = site
+    ? pickBilingual(site.welcomeMessage, lang)
+    : (lang === "ne" ? "स्वागत छ — कार्यक्रम चाँडै सुरु हुन्छ।" : "Welcome — the event starts soon.")
   return (
     <section className="flex flex-1 flex-col items-center justify-center">
       {/* center stage: hero art (image / advertisement / informational text) */}
@@ -314,7 +340,7 @@ function WelcomeBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "n
         {lang === "ne" && comp.nameNp ? comp.nameNp : comp.name}
       </h2>
       <p className="mt-3 text-lg font-semibold text-gold lg:text-xl">
-        {lang === "ne" ? "स्वागत छ — कार्यक्रम चाँडै सुरु हुन्छ।" : "Welcome — the event starts soon."}
+        {welcomeLine}
       </p>
       <p className="qs-clock mt-4 text-sm text-ivory/60">
         {readyCount} / {comp.schools.length}{" "}
@@ -322,6 +348,9 @@ function WelcomeBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "n
           {lang === "ne" ? "विद्यालय तयार" : "schools ready"}
         </span>
       </p>
+      {/* the welcome advertisement: sponsor logo + message (same strip the
+          ending screens use — nothing renders while disabled or empty) */}
+      <AdStrip lang={lang} site={site} />
     </section>
   )
 }
@@ -950,7 +979,7 @@ const RANK_KIT: Record<number, {
   },
 }
 
-function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne" }) {
+function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "en" | "ne"; site: SiteContentPublic | null }) {
   // released standings only — never more than the host released. READ THE
   // PUBLIC SNAPSHOT (?public=1): the projector is anonymous — the session-
   // required staff branch of the results endpoint answered 401 here, so the
@@ -971,8 +1000,8 @@ function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
     ),
     { intervalMs: 5000 }
   )
-  // advertiser block (logo + message) — the ceremony's sponsor beat
-  const ad = useSiteAd()
+  // advertiser block (logo + message) — the ceremony's sponsor beat comes
+  // in through the shared site-content poll (prop `site`)
   const d = poll.data
   const released = d?.released ?? null
   const rows = released?.rows ?? d?.rows ?? []
@@ -1092,12 +1121,12 @@ function ReleasedBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
       {hasRows && (
         <p className="qs-podium-rise mt-3 flex items-center gap-2 text-sm font-semibold text-ivory/70" style={{ ["--rise-delay" as string]: "1.55s" }}>
           <HeartHandshake size={15} className="text-gold/80" aria-hidden />
-          {lang === "ne" ? "सहभागिताका लागि धन्यवाद — फेरि भेटौंला।" : "Thank you for joining — see you at the next event."}
+          {site ? pickBilingual(site.thankYouLine, lang) : (lang === "ne" ? "सहभागिताका लागि धन्यवाद — फेरि भेटौंला।" : "Thank you for joining — see you at the next event.")}
         </p>
       )}
       {/* the advertiser beat: sponsor logo + message under the ceremony */}
       <div className="qs-podium-rise" style={{ ["--rise-delay" as string]: "1.6s" }}>
-        <AdStrip lang={lang} ad={ad} />
+        <AdStrip lang={lang} site={site} />
       </div>
       {rows.length > 0 && rows[0]!.rank === rows[1]?.rank && (
         <p className="qs-podium-rise mt-3 text-sm font-bold text-gold" style={{ ["--rise-delay" as string]: "1.6s" }}>
@@ -1134,32 +1163,17 @@ function IntermissionBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en"
 
 /* ---------------------------------------------------------------- thank you (the ending) */
 
-/** SiteContent slice the ending screens need (public GET /api/site). */
-interface SiteAd {
-  adEnabled: boolean
-  adLine: { en: string; ne: string }
-  adLogoUrl: string
-}
-
-/** The advertiser block source: admin-editable site content (public read). */
-function useSiteAd() {
-  return usePolling(
-    useCallback(() => apiGet<{ content: SiteAd }>("/api/site").catch(() => null), []),
-    { intervalMs: 12000 }
-  )
-}
-
 /**
  * AdStrip — the advertiser logo + message (2026-12-02): rendered on the
- * event-ended screens (thank-you board and the winners ceremony) when the
- * admin has enabled the announcement line. Nothing renders while disabled
- * or empty — the ending screens never show a dead placeholder.
+ * welcome screen and the event-ended screens (thank-you board and the
+ * winners ceremony) when the admin has enabled the announcement line.
+ * Nothing renders while disabled or empty — the screens never show a
+ * dead placeholder.
  */
-function AdStrip({ lang, ad }: { lang: "en" | "ne"; ad: ReturnType<typeof useSiteAd> }) {
-  const c = ad?.data?.content
-  if (!c?.adEnabled) return null
-  const line = c.adLine?.[lang]?.trim() ?? ""
-  const logo = (c.adLogoUrl ?? "").trim()
+function AdStrip({ lang, site }: { lang: "en" | "ne"; site: SiteContentPublic | null }) {
+  if (!site?.adEnabled) return null
+  const line = pickBilingual(site.adLine, lang)
+  const logo = (site.adLogoUrl ?? "").trim()
   if (!line && !logo) return null
   return (
     <div className="mt-5 flex flex-col items-center gap-1.5 rounded-[16px] border border-ivory/15 bg-ivory/5 px-6 py-3">
@@ -1185,7 +1199,7 @@ function AdStrip({ lang, ad }: { lang: "en" | "ne"; ad: ReturnType<typeof useSit
  * advertiser block (logo + message). Standings stay reachable one click
  * away once released.
  */
-function ThankYouBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "ne" }) {
+function ThankYouBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "en" | "ne"; site: SiteContentPublic | null }) {
   // released standings for the winner congratulations (public snapshot)
   const resPoll = usePolling(
     useCallback(
@@ -1199,7 +1213,11 @@ function ThankYouBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
     ),
     { intervalMs: 8000 }
   )
-  const ad = useSiteAd()
+  // thank-you copy + the ending advertisement (logo + message) come from
+  // the admin-editable site content
+  const thankYouLine = site
+    ? pickBilingual(site.thankYouLine, lang)
+    : (lang === "ne" ? "कार्यक्रम सम्पन्न भयो — सहभागिताका लागि धन्यवाद।" : "This event has ended — thank you for being part of it.")
   const top = (resPoll.data?.released?.rows ?? []).filter((r) => (r.rank ?? 99) <= 3).slice(0, 3)
   return (
     <section className="flex flex-1 flex-col items-center justify-center text-center">
@@ -1210,7 +1228,7 @@ function ThankYouBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
         {lang === "ne" ? "धन्यवाद!" : "Thank you!"}
       </h2>
       <p className="mt-4 max-w-2xl text-xl font-semibold text-gold lg:text-2xl">
-        {lang === "ne" ? "कार्यक्रम समाप्त भयो — सहभागिताका लागि धन्यवाद।" : "This event has ended — thank you for being part of it."}
+        {thankYouLine}
       </p>
       {/* the winners beat: congratulations to the top rankers, by name */}
       {top.length > 0 && (
@@ -1228,8 +1246,8 @@ function ThankYouBoard({ comp, lang }: { comp: CompetitionDetail; lang: "en" | "
         <Trophy size={14} aria-hidden />
         {lang === "ne" ? "नतिजा हेर्नुहोस्" : "View results"}
       </a>
-      {/* the advertiser beat: sponsor logo + message */}
-      <AdStrip lang={lang} ad={ad} />
+      {/* the advertiser beat: the ENDING advertisement (sponsor logo + message) */}
+      <AdStrip lang={lang} site={site} />
     </section>
   )
 }

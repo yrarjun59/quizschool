@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSession, jsonError } from "@/lib/server/auth"
-import { competitionDetail, isPlatformAdmin, resolveCompetition } from "@/lib/server/competition"
+import { competitionDetail, isPlatformAdmin, isPlatformHost, resolveCompetition } from "@/lib/server/competition"
 
 // GET /api/competitions/[id] — role-filtered snapshot.
 // Staff (OWNER/HOST/JUDGE) see full school/lease/audit-level fields.
@@ -83,16 +83,19 @@ export async function GET(
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
 
   const isAdmin = isPlatformAdmin(user)
+  // 2026-12-02: a platform HOST account inspects every event too
+  const isPlatformStaff = isAdmin || isPlatformHost(user)
   const memberships = await db.membership.findMany({
     where: { userId: user.id, competitionId: id },
   })
   const roles = memberships.map((m) => m.role)
-  // the single admin may inspect any event; everyone else needs a membership
-  if (!isAdmin && roles.length === 0) {
+  // the admin and platform hosts may inspect any event; everyone else needs
+  // a membership
+  if (!isPlatformStaff && roles.length === 0) {
     return jsonError("FORBIDDEN_NOT_MEMBER", "You are not a member of this event.", 403)
   }
 
-  const isStaffView = isAdmin || roles.includes("HOST") || roles.includes("JUDGE")
+  const isStaffView = isPlatformStaff || roles.includes("HOST") || roles.includes("JUDGE")
   const detail = await competitionDetail(comp, { userId: user.id, isStaffView })
 
   // NOTE: question answers are NEVER part of any snapshot; they exist only
@@ -108,7 +111,7 @@ export async function GET(
       isOwner: isAdmin,
       roles,
       isStaffView,
-      canControl: roles.includes("HOST") || isAdmin,
+      canControl: roles.includes("HOST") || isPlatformStaff,
     },
   })
 }

@@ -28,6 +28,8 @@ import {
   cleanupEvent,
   anyQaEvents,
   mkEventCode,
+  ADMIN_USERNAME,
+  ADMIN_PASSWORD,
 } from "../helpers"
 
 const rec = new Recorder()
@@ -128,8 +130,8 @@ describe("full-flow: admin auth + single-admin seat lock", () => {
     "b. second concurrent admin login → 409 ADMIN_SEAT_TAKEN",
     async () => {
       const r = await call(secondAdmin, "POST", "/api/auth/login", {
-        username: "owner",
-        password: "Barna2026",
+        username: ADMIN_USERNAME,
+        password: ADMIN_PASSWORD,
       })
       rec.expect("b1 seat lock refuses the 2nd admin", r.status === 409 && r.json?.error?.code === "ADMIN_SEAT_TAKEN",
         `status=${r.status} code=${r.json?.error?.code}`)

@@ -3,7 +3,7 @@ import { promises as fs } from "fs"
 import path from "path"
 import { db } from "@/lib/db"
 import {audit, getSession, jsonError, readBody, readJson, sameOrigin} from "@/lib/server/auth"
-import { competitionSummary, isPlatformAdmin } from "@/lib/server/competition"
+import { competitionSummary, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 import { SCREEN_LOCK_ENABLED } from "@/lib/feature-flags"
 import type { CompetitionLifecycle } from "@/lib/types"
 
@@ -18,7 +18,10 @@ export async function GET(req: NextRequest) {
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
 
   let competitions
-  if (isPlatformAdmin(user)) {
+  if (isPlatformAdmin(user) || isPlatformHost(user)) {
+    // 2026-12-02 two-type model: hosts co-manage the event programme — they
+    // see every event, exactly like the admin (both hold implicit HOST on
+    // every event; listing is the read side of that same authority)
     competitions = await db.competition.findMany({ orderBy: { createdAt: "desc" } })
   } else {
     const memberships = await db.membership.findMany({
@@ -102,9 +105,11 @@ export async function POST(req: NextRequest) {
   const user = await db.user.findUnique({ where: { id: session.user.id } })
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
 
+  // 2026-12-02 two-type model: platform HOST accounts create and run events
+  // too; the admin-only powers (delete, site content, accounts) stay gated.
   const isOwner = user.platformRole === "OWNER" && user.canProvision
-  if (user.platformRole !== "STAFF" && !isOwner) {
-    return jsonError("FORBIDDEN_ROLE", "Only host staff or the owner create events.", 403)
+  if (user.platformRole !== "STAFF" && user.platformRole !== "HOST" && !isOwner) {
+    return jsonError("FORBIDDEN_ROLE", "Only hosts or the admin create events.", 403)
   }
 
   const body = await readBody<CreateBody>(req)

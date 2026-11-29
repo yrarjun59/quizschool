@@ -18,7 +18,9 @@ model User {
   username      String        @unique // login name, e.g. owner, host1, sch-gyanodaya
   displayName   String
   passwordHash  String // scrypt: salt$hash
-  // global platform role: OWNER | STAFF | SCHOOL | PRESENTER
+  // global platform role: OWNER | STAFF | HOST | SCHOOL | PRESENTER
+  // (2026-12-02 two-type model: HOST = event-runner account the admin
+  // creates; OWNER/STAFF = the admin seat; SCHOOL/PRESENTER = device roles)
   // event-scoped roles live on Membership
   platformRole  String        @default("SCHOOL")
   // OWNER account allowed to provision other accounts; false for delegated ones

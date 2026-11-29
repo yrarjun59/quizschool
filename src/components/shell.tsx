@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import Image from "next/image"
 import { LanguageProvider, useLang } from "@/lib/client/hooks"
 import { t } from "@/lib/i18n"
+import { fetchSiteContent } from "@/lib/client/site"
 import { NepalGlobeLogo } from "@/components/nepal-globe-logo"
 import { apiGet, apiPost, ApiCallError } from "@/lib/client/api"
 import { Button } from "@/components/ui/button"
@@ -24,9 +25,17 @@ import {
  * front-facing revolving Earth, Nepal map + fluttering flag, neural brain
  * and question-mark neurons sharing one travelling light — with the
  * editorial wordmark. Batch 15: smaller (32px) so the header stays slim.
+ * 2026-12-02: the mark is admin-replaceable — a headerLogoUrl in the site
+ * content swaps the built-in NepalGlobeLogo for the uploaded brand logo.
  */
 export function Brand({ compact = false, size = 32, light = false }: { compact?: boolean; size?: number; light?: boolean }) {
   const { lang } = useLang()
+  const [headerLogo, setHeaderLogo] = useState("")
+  useEffect(() => {
+    let alive = true
+    fetchSiteContent().then((c) => { if (alive) setHeaderLogo(c.headerLogoUrl.trim()) })
+    return () => { alive = false }
+  }, [])
   return (
     <a
       href="/"
@@ -37,7 +46,20 @@ export function Brand({ compact = false, size = 32, light = false }: { compact?:
         style={{ background: "linear-gradient(135deg, rgba(200,16,46,0.55), rgba(196,150,58,0.75), rgba(62,125,90,0.55))" }}
       >
         <span className="rounded-full bg-ivory p-[2px]">
-          <NepalGlobeLogo size={size} />
+          {headerLogo ? (
+            // admin-configured URL only ever points at in-app media or an
+            // explicit https source (validateLogoUrl on the write path)
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={headerLogo}
+              alt=""
+              width={size}
+              height={size}
+              className="rounded-full object-contain"
+            />
+          ) : (
+            <NepalGlobeLogo size={size} />
+          )}
         </span>
       </span>
       {!compact && (
@@ -132,9 +154,10 @@ export function ConsoleLink() {
   const { lang } = useLang()
   const me = useMeSafe()
   if (me === "loading" || !me) return null
-  // IMPL-3: OWNER and STAFF are the same "admin" → /events. Everyone else
+  // IMPL-3: OWNER and STAFF are the same "admin" → /events; 2026-12-02:
+  // platform HOST accounts are event runners → /events too. Everyone else
   // (school / judge / presenter / public) gets no console shortcut.
-  if (me.platformRole !== "OWNER" && me.platformRole !== "STAFF") return null
+  if (me.platformRole !== "OWNER" && me.platformRole !== "STAFF" && me.platformRole !== "HOST") return null
   return (
     <a
       href="/events"
@@ -170,16 +193,21 @@ const FOOTER_LINE_FALLBACK = {
 }
 
 /** The admin-editable footer credit — fetched once per mount. */
-function useFooterLine() {
-  const [line, setLine] = useState<{ en: string; ne: string } | null>(null)
+/** Footer chrome from the editable site content: the credit line AND the
+ *  credit logo ("" keeps the built-in Barna book mark). */
+function useFooterChrome() {
+  const [chrome, setChrome] = useState<{ line: { en: string; ne: string } | null; logoUrl: string }>({
+    line: null,
+    logoUrl: "",
+  })
   useEffect(() => {
     let alive = true
-    apiGet<{ content?: { footerLine?: { en: string; ne: string } } }>("/api/site")
-      .then((d) => { if (alive && d?.content?.footerLine) setLine(d.content.footerLine) })
-      .catch(() => {})
+    fetchSiteContent().then((c) => {
+      if (alive) setChrome({ line: c.footerLine ?? null, logoUrl: c.footerLogoUrl.trim() })
+    })
     return () => { alive = false }
   }, [])
-  return line
+  return chrome
 }
 
 /**
@@ -187,15 +215,15 @@ function useFooterLine() {
  * message only — the Barna mark beside “System imagined & built by
  * Barna” — matching the dark projector footers on /display and
  * /access-codes. No link row, no brand block, no copyright line: the
- * app's navigation lives in its headers. The credit stays admin-
- * editable through /api/site (fallback ships in code). `unobtrusive`
- * (live quiz) renders the same pill, just tighter to save vertical
- * room on participant desks. Sticky-bottom via the caller's flex
+ * app's navigation lives in its headers. The credit line AND the credit
+ * logo stay admin-editable through /api/site (fallbacks ship in code).
+ * `unobtrusive` (live quiz) renders the same pill, just tighter to save
+ * vertical room on participant desks. Sticky-bottom via the caller's flex
  * column + mt-auto; mobile safe-area respected.
  */
 export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
   const { lang } = useLang()
-  const footerLine = useFooterLine()
+  const { line: footerLine, logoUrl: footerLogo } = useFooterChrome()
   const credit = (lang === "ne" ? footerLine?.ne : footerLine?.en)
     || (lang === "ne" ? FOOTER_LINE_FALLBACK.ne : FOOTER_LINE_FALLBACK.en)
 
@@ -207,14 +235,27 @@ export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
         }`}
       >
         <p className="flex items-center gap-2.5 rounded-full border border-gold/40 bg-gold/10 px-4 py-1.5 backdrop-blur-sm">
-          <Image
-            src="/brand/barna-book.png"
-            alt="Barna mark"
-            width={26}
-            height={12}
-            className="shrink-0 rounded-[3px] object-contain"
-            unoptimized
-          />
+          {footerLogo ? (
+            // admin-configured URL only ever points at in-app media or an
+            // explicit https source (validateLogoUrl on the write path)
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={footerLogo}
+              alt="Footer mark"
+              width={26}
+              height={14}
+              className="shrink-0 max-w-[110px] rounded-[3px] object-contain"
+            />
+          ) : (
+            <Image
+              src="/brand/barna-book.png"
+              alt="Barna mark"
+              width={26}
+              height={12}
+              className="shrink-0 rounded-[3px] object-contain"
+              unoptimized
+            />
+          )}
           <span className="text-center text-[11px] font-bold tracking-[0.05em] text-[#8a6a1f]">
             {credit}
           </span>

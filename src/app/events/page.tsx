@@ -23,6 +23,7 @@ import { toast } from "@/hooks/use-toast"
 import {
   Plus, Pencil, Trash2, PlayCircle, Rocket, DoorOpen, Radio, CheckCircle2, Archive,
   MapPinned, GraduationCap, LogIn, ArrowRight, MonitorPlay,
+  PenLine, Users, HeartPulse, ScrollText, BarChart3,
 } from "lucide-react"
 
 const LS_EVENT_KEY = "qs.host.event"
@@ -91,7 +92,9 @@ function EventsConsole() {
   if (!me) {
     return <SignedOutScreen lang={lang} />
   }
-  if (me.platformRole !== "OWNER" && me.platformRole !== "STAFF") {
+  // 2026-12-02 two-type model: this is the shared console of the admin AND
+  // the platform hosts — hosts run events here without the admin-only row
+  if (me.platformRole !== "OWNER" && me.platformRole !== "STAFF" && me.platformRole !== "HOST") {
     // non-admins are redirected above; brief guard while that lands
     return <StateLoading />
   }
@@ -105,6 +108,7 @@ function EventsConsole() {
     <EventsList
       lang={lang}
       username={me.username}
+      platformRole={me.platformRole}
       connected={compsPoll.connected}
       competitions={compsPoll.data?.competitions ?? null}
       error={compsPoll.error}
@@ -113,13 +117,77 @@ function EventsConsole() {
   )
 }
 
+// ---------------------------------------------------------------- admin features bar
+
+/**
+ * AdminFeaturesBar (2026-12-02 two-type model): the ADMIN-ONLY feature row
+ * sitting at the top of the events dashboard. Hosts (platform HOST
+ * accounts) run events and never see this row — site content/branding,
+ * host account management, health/audit/stats are the admin's extra
+ * features, exactly one click away from the events list.
+ */
+const ADMIN_FEATURES: { href: string; icon: React.ReactNode; label: string; labelNe: string; hint: string; hintNe: string }[] = [
+  {
+    href: "/admin?section=content", icon: <PenLine size={14} aria-hidden />,
+    label: "Site content & branding", labelNe: "साइट सामग्री र ब्रान्डिङ",
+    hint: "Ads, welcome, thank-you, footer, logos", hintNe: "विज्ञापन, स्वागत, धन्यवाद, फुटर, लोगो",
+  },
+  {
+    href: "/admin?section=hosts", icon: <Users size={14} aria-hidden />,
+    label: "Hosts", labelNe: "होस्टहरू",
+    hint: "Create host accounts", hintNe: "होस्ट खाता सिर्जना",
+  },
+  {
+    href: "/admin?section=health", icon: <HeartPulse size={14} aria-hidden />,
+    label: "Server health", labelNe: "सर्भर स्वास्थ्य",
+    hint: "Memory, database, devices", hintNe: "मेमोरी, डाटाबेस, यन्त्र",
+  },
+  {
+    href: "/admin?section=audit", icon: <ScrollText size={14} aria-hidden />,
+    label: "Audit log", labelNe: "लेखा अभिलेख",
+    hint: "A receipt for every command", hintNe: "हरेक कमाण्डको रसिद",
+  },
+  {
+    href: "/admin?section=stats", icon: <BarChart3 size={14} aria-hidden />,
+    label: "Statistics", labelNe: "तथ्याङ्क",
+    hint: "Accuracy and hard questions", hintNe: "शुद्धता र गाह्रा प्रश्न",
+  },
+]
+
+function AdminFeaturesBar({ lang }: { lang: "en" | "ne" }) {
+  return (
+    <section
+      aria-label={lang === "ne" ? "एडमिन सुविधाहरू" : "Admin features"}
+      className="mt-5 rounded-[16px] border border-gold/30 bg-gold/[0.06] p-3"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 rounded-full border border-gold/40 bg-gold/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a6a1f]">
+          {lang === "ne" ? "एडमिन सुविधा" : "Admin features"}
+        </span>
+        {ADMIN_FEATURES.map((f) => (
+          <a
+            key={f.href}
+            href={f.href}
+            title={lang === "ne" ? f.hintNe : f.hint}
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-ivory px-3 py-1.5 text-xs font-bold text-ink qs-transition hover:border-leaf/40 hover:bg-soft-green hover:text-leaf"
+          >
+            <span className="text-leaf">{f.icon}</span>
+            {lang === "ne" ? f.labelNe : f.label}
+          </a>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 // ---------------------------------------------------------------- list screen
 
 function EventsList({
-  lang, username, connected, competitions, error, onRefresh,
+  lang, username, platformRole, connected, competitions, error, onRefresh,
 }: {
   lang: "en" | "ne"
   username: string
+  platformRole: string
   connected: boolean
   competitions: CompetitionSummary[] | null
   error: string | null
@@ -180,6 +248,10 @@ function EventsList({
             <Plus aria-hidden /> {lang === "ne" ? "नयाँ कार्यक्रम" : "New event"}
           </Button>
         </div>
+
+        {/* admin-only feature row: site content/branding, hosts, health,
+            audit, stats — hosts never see this (two-type model) */}
+        {(platformRole === "OWNER" || platformRole === "STAFF") && <AdminFeaturesBar lang={lang} />}
 
         {/* live-event resume banner */}
         {liveStored && (

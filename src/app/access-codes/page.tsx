@@ -4,6 +4,7 @@ import { useCallback, useState } from "react"
 import Image from "next/image"
 import { Brand } from "@/components/shell"
 import { apiGet } from "@/lib/client/api"
+import { pickBilingual, useSiteContent } from "@/lib/client/site"
 import { useLang, usePolling } from "@/lib/client/hooks"
 import { Button } from "@/components/ui/button"
 import { motion, AnimatePresence } from "framer-motion"
@@ -255,6 +256,8 @@ function AccessCodesShell({
   header?: React.ReactNode
   children: React.ReactNode
 }) {
+  // footer credit line + logo: admin-editable site content (fallbacks in code)
+  const site = useSiteContent(30000)
   return (
     <div className="flex min-h-screen flex-col bg-ink text-ivory">
       <header className="sticky top-0 z-20 border-b border-ivory/10 bg-ink/90 backdrop-blur-sm">
@@ -295,16 +298,29 @@ function AccessCodesShell({
         />
         <div className="mx-auto flex w-full max-w-[1800px] items-center justify-center px-4 py-2">
           <p className="flex items-center gap-2.5 rounded-full border border-gold/40 bg-gold/10 px-4 py-1 backdrop-blur-sm">
-            <Image
-              src="/brand/barna-book.png"
-              alt="Barna mark"
-              width={28}
-              height={13}
-              className="shrink-0 rounded-[3px] object-contain"
-              unoptimized
-            />
+            {site?.footerLogoUrl?.trim() ? (
+              // admin-configured URL only ever points at in-app media or an
+              // explicit https source (validateLogoUrl on the write path)
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={site.footerLogoUrl.trim()}
+                alt="Footer mark"
+                width={28}
+                height={15}
+                className="shrink-0 max-w-[120px] rounded-[3px] object-contain"
+              />
+            ) : (
+              <Image
+                src="/brand/barna-book.png"
+                alt="Barna mark"
+                width={28}
+                height={13}
+                className="shrink-0 rounded-[3px] object-contain"
+                unoptimized
+              />
+            )}
             <span className="text-center text-[10.5px] font-bold tracking-[0.05em] text-ivory/85">
-              System imagined & built by Barna
+              {site ? pickBilingual(site.footerLine, lang) || "System imagined & built by Barna" : "System imagined & built by Barna"}
             </span>
           </p>
         </div>

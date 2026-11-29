@@ -127,7 +127,9 @@ export async function POST(
         break
       }
       case "competition.setApprovals": {
-        const role = await requireRole(user.id, competitionId, ["OWNER"])
+        // 2026-12-02: hosts confirm the start-readiness approvals too — they
+        // are part of running an event; platform identity stays admin-only
+        const role = await requireRole(user.id, competitionId, ["HOST", "OWNER"])
         if (!role.ok) return jsonError(role.code, role.message, 403)
         if (!p.approvals) return jsonError("VALIDATION", "approvals payload required.", 400)
         const r = await cmdSetApprovals(ctx, p.approvals, { force: p.force === true })

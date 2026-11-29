@@ -28,8 +28,10 @@ const ACCOUNTS = [
     username: "host1",
     displayName: "Quiz Host",
     password: process.env.QUIZSCHOOL_SEED_HOST_PASSWORD || "host123",
-    platformRole: "STAFF",
-    note: "Event host — runs the competition",
+    // 2026-12-02 two-type model: the seeded host is a HOST account — it runs
+    // events but holds none of the admin-only powers (was STAFF = admin)
+    platformRole: "HOST",
+    note: "Event host — runs the competition (no admin-only powers)",
   },
   {
     username: "presenter",

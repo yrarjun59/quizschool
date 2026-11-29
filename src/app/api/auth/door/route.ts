@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic"
 // -----------------------------------------------------------------------
 // GET /api/auth/door — PUBLIC status endpoint for the landing page.
 // Answers two questions without leaking anything sensitive:
-//   hostActive — is a management session (OWNER/STAFF) live right now?
-//                (the active-host registry: the public page hides the
-//                staff sign-in link and /host shows the territory screen)
+//   hostActive — is a management session (admin or platform host) live
+//                right now? (the active-host registry: the public page
+//                hides the staff sign-in link while management is active)
 //   me         — the CALLER's own role when they carry a valid session
 //                (drives "Enter" instead of "Staff sign-in" for signed-in
 //                admins visiting the public page)
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
       revokedAt: null,
       expiresAt: { gt: now },
       lastSeenAt: { gt: seatCutoff },
-      user: { active: true, platformRole: { in: ["OWNER", "STAFF"] } },
+      user: { active: true, platformRole: { in: ["OWNER", "STAFF", "HOST"] } },
     },
   })
   const session = await getSession(req)
