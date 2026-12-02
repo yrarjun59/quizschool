@@ -212,6 +212,8 @@ else
   echo "Starting QuizSchool production server on 0.0.0.0:$PORT ..."
   echo "Log: $ROOT/server.log"
   echo "Press Ctrl+C to stop."
-  cd "$ROOT"
-  NODE_ENV=production PORT="$PORT" bun .next/standalone/server.js 2>&1 | tee server.log
+  # The standalone bundle reads .env, .next/static and public relative to its
+  # own directory. Running it from the repo root silently loses all three.
+  cd "$ROOT/.next/standalone"
+  NODE_ENV=production PORT="$PORT" bun server.js 2>&1 | tee "$ROOT/server.log"
 fi
