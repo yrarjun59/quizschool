@@ -37,6 +37,11 @@ function subscribeLang(onChange: () => void) {
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const stored = useSyncExternalStore(subscribeLang, readStoredLang, () => "en" as Lang)
   const lang = stored
+  // Keep the document language in sync with the stored preference. This runs
+  // after hydration, so it cannot cause a server/client mismatch.
+  useEffect(() => {
+    document.documentElement.lang = stored === "ne" ? "ne" : "en"
+  }, [stored])
   const setLang = useCallback((l: Lang) => {
     langCache = l
     window.localStorage.setItem("qs-lang", l)

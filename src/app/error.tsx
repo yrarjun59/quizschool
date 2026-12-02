@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useSyncExternalStore } from "react"
 import { AppHeader, AppFooter, Brand, LanguageToggle } from "@/components/shell"
 import { useLang } from "@/lib/client/hooks"
 import { Button } from "@/components/ui/button"
@@ -14,12 +14,19 @@ import { CircleX, House, RotateCw } from "lucide-react"
 // -----------------------------------------------------------------------
 export default function RouteError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string }
   reset: () => void
 }) {
   const { lang } = useLang()
+  // Hydration-safe: the server snapshot is empty, then the client reads the
+  // real origin. The error boundary only renders after a failure, but using
+  // an external store keeps this free of setState-in-effect.
+  const origin = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => ""
+  )
 
   useEffect(() => {
     // digest only — never the raw message (may carry internals)
@@ -43,7 +50,7 @@ export default function RouteError({
               : "The page could not load. Try again — if it keeps failing, start again from the home page."}
           </p>
           <div className="mt-5 flex items-center justify-center gap-2">
-            <Button onClick={reset} className="h-11 rounded-[10px] px-5 text-base">
+            <Button onClick={() => window.location.reload()} className="h-11 rounded-[10px] px-5 text-base">
               <RotateCw aria-hidden /> {lang === "ne" ? "फेरि प्रयास" : "Try again"}
             </Button>
             <Button
@@ -54,6 +61,17 @@ export default function RouteError({
               <House aria-hidden /> {lang === "ne" ? "गृह" : "Home"}
             </Button>
           </div>
+          {origin && (
+            <p className="mt-3 break-all text-[11px] text-secondary-slate">
+              {lang === "ne" ? "अहिलेको ठेगाना:" : "Current address:"}{" "}
+              <span className="font-mono">{origin}</span>
+            </p>
+          )}
+          <p className="mt-1 text-[11px] leading-5 text-secondary-slate">
+            {lang === "ne"
+              ? "होस्टको वाइफाइ ठेगाना परिवर्तन भयो भने, होस्ट स्क्रिनमा देखिएको नयाँ LAN ठेगाना खोल्नुहोस्।"
+              : "If the host's Wi-Fi address changed, open the new LAN address shown on the host screen."}
+          </p>
           {error.digest && (
             <p className="mt-3 text-[11px] text-secondary-slate">
               {lang === "ne" ? "समस्या कोड:" : "Problem code:"} <span className="font-mono">{error.digest}</span>

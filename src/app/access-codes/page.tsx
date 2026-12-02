@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import Image from "next/image"
 import { Brand } from "@/components/shell"
 import { apiGet } from "@/lib/client/api"
 import { pickBilingual, useSiteContent } from "@/lib/client/site"
@@ -301,22 +300,20 @@ function AccessCodesShell({
             {site?.footerLogoUrl?.trim() ? (
               // admin-configured URL only ever points at in-app media or an
               // explicit https source (validateLogoUrl on the write path)
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+                            <img
                 src={site.footerLogoUrl.trim()}
                 alt="Footer mark"
                 width={28}
                 height={15}
-                className="shrink-0 max-w-[120px] rounded-[3px] object-contain"
+                className="h-auto shrink-0 max-w-[120px] rounded-[3px] object-contain"
               />
             ) : (
-              <Image
+              <img
                 src="/brand/barna-book.png"
                 alt="Barna mark"
                 width={28}
                 height={13}
-                className="shrink-0 rounded-[3px] object-contain"
-                unoptimized
+                className="h-auto shrink-0 rounded-[3px] object-contain"
               />
             )}
             <span className="text-center text-[10.5px] font-bold tracking-[0.05em] text-ivory/85">

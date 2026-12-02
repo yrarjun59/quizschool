@@ -89,7 +89,6 @@ export default function LandingPage() {
             {content.headerLogoUrl.trim() ? (
               // admin-configured URL only ever points at in-app media or an
               // explicit https source (validateLogoUrl on the write path)
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={content.headerLogoUrl.trim()}
                 alt=""

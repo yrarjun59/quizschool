@@ -140,7 +140,6 @@ function AdminLoginInner() {
             {headerLogo ? (
               // admin-configured URL only ever points at in-app media or an
               // explicit https source (validateLogoUrl on the write path)
-              // eslint-disable-next-line @next/next/no-img-element
               <img src={headerLogo} alt="" width={64} height={64} className="rounded-full object-contain" />
             ) : (
               <NepalGlobeLogo size={64} />

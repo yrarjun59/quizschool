@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
 import { LanguageProvider, useLang } from "@/lib/client/hooks"
 import { t } from "@/lib/i18n"
 import { fetchSiteContent } from "@/lib/client/site"
@@ -49,7 +48,6 @@ export function Brand({ compact = false, size = 32, light = false }: { compact?:
           {headerLogo ? (
             // admin-configured URL only ever points at in-app media or an
             // explicit https source (validateLogoUrl on the write path)
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={headerLogo}
               alt=""
@@ -250,22 +248,20 @@ export function AppFooter({ unobtrusive = false }: { unobtrusive?: boolean }) {
           {footerLogo ? (
             // admin-configured URL only ever points at in-app media or an
             // explicit https source (validateLogoUrl on the write path)
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={footerLogo}
               alt="Footer mark"
               width={26}
               height={14}
-              className="shrink-0 max-w-[96px] rounded-[3px] object-contain"
+              className="h-auto shrink-0 max-w-[96px] rounded-[3px] object-contain"
             />
           ) : (
-            <Image
+            <img
               src="/brand/barna-book.png"
               alt="Barna mark"
               width={24}
               height={12}
-              className="shrink-0 rounded-[3px] object-contain"
-              unoptimized
+              className="h-auto shrink-0 rounded-[3px] object-contain"
             />
           )}
           <span>{credit}</span>
