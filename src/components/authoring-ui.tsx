@@ -1492,11 +1492,14 @@ interface PackPreview {
 function QuestionPacks({ competitionId }: { competitionId: string }) {
   const { lang } = useLang()
   const [preview, setPreview] = useState<PackPreview | null>(null)
-  const [pack, setPack] = useState<unknown>(null)
+  const [pack, setPack] = useState<Record<string, unknown> | null>(null)
   const [busy, setBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [fileName, setFileName] = useState("")
   const fileRef = useRef<HTMLInputElement>(null)
+  const mediaFolderRef = useRef<HTMLInputElement>(null)
+  const [mediaFiles, setMediaFiles] = useState<File[]>([])
+  const [mediaFolderName, setMediaFolderName] = useState("")
 
   // Export must go through fetch + blob so HTTP error bodies (401/403 JSON)
   // surface as toasts — a bare <a download> would silently fail.
@@ -1538,8 +1541,19 @@ function QuestionPacks({ competitionId }: { competitionId: string }) {
     try {
       const text = await f.text()
       const parsed = JSON.parse(text)
+      // Packs exported from another event refer to that event's media IDs.
+      // Resolve those IDs to content hashes before preview/commit so a local
+      // media folder can supply the matching binaries in this event.
+      if (parsed && Array.isArray(parsed.assets) && Array.isArray(parsed.questions)) {
+        const hashById = new Map<string, string>(parsed.assets
+          .filter((a: { mediaId?: unknown; sha256?: unknown }) => typeof a.mediaId === "string" && typeof a.sha256 === "string")
+          .map((a: { mediaId: string; sha256: string }) => [a.mediaId, a.sha256]))
+        for (const q of parsed.questions) {
+          if (Array.isArray(q.media)) q.media = q.media.map((m: { mediaId: string }) => ({ ...m, mediaId: hashById.get(m.mediaId) ?? m.mediaId }))
+        }
+      }
       setPack(parsed)
-      const p = await apiPost<PackPreview>(`/api/competitions/${competitionId}/pack`, { op: "preview", pack: parsed })
+      const p = await previewPack(parsed)
       setPreview(p)
     } catch (e) {
       setPreview({
@@ -1548,6 +1562,39 @@ function QuestionPacks({ competitionId }: { competitionId: string }) {
         rows: [], missingAssets: [],
         errors: [e instanceof Error ? e.message : "Invalid JSON"],
       })
+    }
+  }
+
+  async function previewPack(value: unknown) {
+    return apiPost<PackPreview>(`/api/competitions/${competitionId}/pack`, { op: "preview", pack: value })
+  }
+
+  async function uploadFolderMedia() {
+    if (!pack || mediaFiles.length === 0) return
+    setBusy(true)
+    try {
+      const wanted = new Set(preview?.missingAssets ?? [])
+      let uploaded = 0
+      for (const file of mediaFiles) {
+        const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer())
+        const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
+        if (!wanted.has(hash)) continue
+        const form = new FormData()
+        form.append("file", file, file.name)
+        const response = await fetch(`/api/competitions/${competitionId}/media`, { method: "POST", credentials: "same-origin", body: form })
+        if (!response.ok) {
+          const body = await response.json().catch(() => null)
+          throw new Error(body?.error?.message ?? `Upload failed for ${file.name}`)
+        }
+        uploaded++
+      }
+      const nextPreview = await previewPack(pack)
+      setPreview(nextPreview)
+      toast({ description: `${uploaded} matching media file${uploaded === 1 ? "" : "s"} uploaded; preview refreshed.` })
+    } catch (e) {
+      toast({ variant: "destructive", description: e instanceof Error ? e.message : t(lang, "error") })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -1583,6 +1630,7 @@ function QuestionPacks({ competitionId }: { competitionId: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => pick(e.target.files)} />
+          <input ref={mediaFolderRef} type="file" className="hidden" multiple {...({ webkitdirectory: "" } as Record<string, string>)} onChange={(e) => { const files = Array.from(e.target.files ?? []); setMediaFiles(files); setMediaFolderName(files[0]?.webkitRelativePath.split("/")[0] ?? "") }} />
           <Button size="sm" variant="outline" className="rounded-[10px]" onClick={() => fileRef.current?.click()}>
             <FileJson aria-hidden /> {lang === "ne" ? "आयात (पूर्वावलोकन)" : "Import (preview)"}
           </Button>
@@ -1594,6 +1642,16 @@ function QuestionPacks({ competitionId }: { competitionId: string }) {
 
       {fileName && (
         <p className="mt-2 text-[11px] font-mono text-secondary-slate">{fileName}</p>
+      )}
+
+      {pack && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[12px] border border-border bg-ivory px-3 py-2">
+          <Button size="sm" variant="outline" className="rounded-[10px]" onClick={() => mediaFolderRef.current?.click()}>
+            <FolderInput size={14} aria-hidden /> {mediaFolderName || (lang === "ne" ? "मिडिया फोल्डर छान्नुहोस्" : "Choose media folder")}
+          </Button>
+          {mediaFiles.length > 0 && <Button size="sm" className="rounded-[10px]" disabled={busy} onClick={uploadFolderMedia}>{busy ? t(lang, "loading") : `Upload matching files (${mediaFiles.length})`}</Button>}
+          <span className="text-[11px] text-secondary-slate">Files are matched by SHA-256; unmatched files are ignored.</span>
+        </div>
       )}
 
       {preview && (
