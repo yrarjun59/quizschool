@@ -246,10 +246,17 @@ sign in at **`/login`** (type it in the address bar, or use the small
 
 ## Finishing
 
-- Launch tab → **Finish event** — freezes the elapsed timer, expires all
+- Launch tab → **Finish rounds** — freezes the elapsed timer, expires all
   unused codes, revokes device sessions. (**Abort** does the same from any
   running/paused state when the event must be called off.)
-- Finalize → Release (if not already) → Archive when the season is over.
+- The public display and participant desks switch to a **results pending**
+  screen. They do not show a dead results link while scores are checked.
+- Results tab → review the standings → **Release results**. This is the
+  single publish action; no separate finalize step is required.
+- **End event** (archive) unlocks only after the release. Released results
+  stay readable after archiving. The legacy `finalized` state is still
+  accepted for older events, but new events go straight from `finished`
+  to `released`.
 
 ## Demo & promotion
 

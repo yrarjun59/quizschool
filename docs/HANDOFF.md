@@ -81,7 +81,7 @@ login at /login (URL-protected; the public landing has NO form)
   → schools click "We are ready" → schoolsRegistered approval passes
     its Registered/Total gate → Launch → round choice (Normal | Rapid)
   → elapsed timer +HH:MM:SS on host & display, frozen at Finish/Abort
-  → Finish → Finalize → Release results → Archive
+  → Finish rounds → Review & release results → End event (archive)
 ```
 
 Removed in this refactor (do not look for them): venue field, manual school

@@ -93,9 +93,12 @@ draft ──prepareEvent──▶ prepared ──openLobby──▶ lobby ──
                                                         suspend ◀──┘            │
                                                         recover                  │
                                                             endCompetition ────▼
-                                                        finished ──finalize──▶ finalized
-                                                                       └──release──▶ released ──▶ archived
+                                                        finished ──release──────────────▶ released ──▶ archived
+                                                            └──finalize (legacy)──▶ finalized ──release──▶ released
 ```
+
+`finalize` remains accepted for older events, but it is no longer a required
+host step. A finished event can be released directly.
 
 Gates (all server-enforced, `assertStartGates`):
 1. `prepareEvent` — question banks ≥ minimum (10 published each), rulebook
@@ -110,13 +113,19 @@ Gates (all server-enforced, `assertStartGates`):
 
 ## 4b. The ENDING screens (finish → release → thank-you)
 
-What every surface shows once the host clicks **Finish** (2026-12-02):
+What every surface shows once the host clicks **Finish rounds** (2026-12-02):
 
-| Surface | Event finished / finalized | Released | Archived |
+| Surface | Rounds finished / finalized (results pending) | Released | Archived |
 |---|---|---|---|
-| Participant desk (`/lobby`) | **Thank-you ended card** ("The event has ended — standings appear once released") | **Final standings** — released rows, ranks 1–4 in their own animated medals (gold trophy / silver / bronze / green award), others plain; own row highlighted + "Your school finished #N" | standings stay |
-| Public display (`/display`) | **ThankYouBoard** — "This event has ended", congratulations to the top-3 by name (from the released snapshot), **advertiser block** (logo + line) | **ReleasedBoard** — podium (top 4, per-rank metals + confetti), closing thank-you, advertiser block | ThankYouBoard |
-| Public results (`/results?public=1`) | released rows once published | same — ranks 1–4 animated medals | same |
+| Participant desk (`/lobby`) | **Rounds-complete card** ("The host is checking the final scores — standings appear once released") | **Final standings** — released rows, ranks 1–4 in their own animated medals (gold trophy / silver / bronze / green award), others plain; own row highlighted + "Your school finished #N" | standings stay |
+| Public display (`/display`) | **ResultsPendingBoard** — "Results are being checked", no dead results link, **advertiser block** (logo + line) | **ReleasedBoard** — podium (top 4, per-rank metals + confetti), closing thank-you, advertiser block | ThankYouBoard |
+| Public results (`/results?public=1`) | "Results are being checked" message | same — ranks 1–4 animated medals | same |
+
+- The release action is available immediately on a finished event. The
+  `finalized` state is legacy-only; it is still accepted if an older event
+  is already in it.
+- Archived events with a released snapshot keep the standings link;
+  archived events without one (aborted) do not render a dead link.
 
 - The advertiser block reads the admin-editable **site content**
   (`GET /api/site`): `adLine` (bilingual) + `adLogoUrl` (path or https URL,

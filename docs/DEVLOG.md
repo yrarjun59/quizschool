@@ -6,6 +6,33 @@ contract lives in `docs/HANDOVER-PROMPT.md`.
 
 ---
 
+## 2026-12-02 — One post-event action: finish rounds → review & release → end event
+
+**Ask.** Remove the redundant finalize step and stop the public display from
+prematurely saying the event is over before the host publishes the results.
+
+**Change.** A `finished` event can now be released directly; `finalize` stays
+accepted for older events but is no longer a host step. The Launch tab and
+Game Console point the host to **Review & release results**, and the Results
+tab enables **Release results** as soon as the rounds finish. Between finish
+and release, the public display and participant desks show a **results
+pending** board ("rounds complete — the host is checking the scores") instead
+of a thank-you screen or a dead results link. The archived thank-you board
+only shows **View results** when a released snapshot exists. **End event**
+still unlocks only after the release.
+
+**Verified.** `tsc` and lint clean; 44 engine/unit tests pass. Browser checks
+on a finished event: Launch tab shows **Review & release results**, Results
+tab has **Release results** enabled and **End event** disabled; public
+display and public results show the pending message. A finished event was
+released through `releaseResults` and then restored, proving the direct
+transition. Participant desks were checked with temporary school sessions:
+the finished event shows the rounds-complete card, and an archived released
+event shows final standings with no Join/Lobby link. `play.quiz`,
+`192.168.1.86:3000`, and the nip.io fallback all return 200.
+
+---
+
 ## Batch 18 — quizschooldocs: the interactive developer intelligence & architecture walkthrough (2026-11-28)
 
 The Batch 17 dev guide was rejected as "another conventional docs site."

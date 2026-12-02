@@ -116,7 +116,8 @@ NOTE: schools[].pairStatus REMOVED.
   — activates that module. For QUICK it auto-prepares a run (question count
   capped to bank size) so the cockpit is one click from Start.
 - `suspend` / `recover` / `endCompetition` (sets finishedAt, expires codes) /
-  `finalize` / `abort` / `archive` — as before.
+  `abort` / `archive` — as before. `finalize` remains for legacy events but
+  is no longer required; results can be released directly from `finished`.
 
 ### Access codes — /api/competitions/[id]/codes
 - POST {op: "generate", count: 1-200} → {generated, expiresAt, totalUnused}.

@@ -9,10 +9,14 @@ draft ──prepare──▶ prepared ──openLobby──▶ lobby ──start
                          │                                    paused ⇄ running
                          │         endCompetition / abort (from running|paused|recovery)
                          ▼                                              ▼
-                      finished ──finalize──▶ finalized ──release──▶ released ──▶ archived
+                      finished ──release──────────────────────▶ released ──▶ archived
+                          └──finalize (legacy)──▶ finalized ──release──▶ released
                                                         (abort reachable from most states)
 ```
 Terminal: `archived`, `aborted`. Skipping is refused (`canTransition`).
+`finalize` remains accepted for older events, but a finished event can be
+released directly — the host's post-event flow is finish → review/release →
+end event.
 Start gate (`assertStartGates`): 4 approvals (normalEngine, quickEngine,
 rules, schoolsRegistered — count-gated + audited force) + rulebook
 approved/locked + checklist hard gates (≥10 published NORMAL, ≥10 published
@@ -63,7 +67,7 @@ deadline-valid, current-question submit; `currentIndex ≥ len` → finished.
 | Approve rules | Rules tab → writeValues (per-book un-confirm) → confirmBook ×2 → aggregate `approved` | owner-only confirm |
 | Start + play Normal | startCompetition → startRound NORMAL → openTurn(autoPublish) → mic gate → verdict → auto-advance | round cards govern rounds |
 | Play Rapid | startRound QUICK (auto-prepare) → quick.start (permutations) → submit → finish | strict cutoff, no grace |
-| Release results | Results tab → POST results {op:release} → immutable revision → /results?public=1 | re-release = new revision |
+| Release results | Finish rounds → Results tab → POST results {op:release} → immutable revision → /results?public=1 | direct from `finished`; re-release = new revision |
 | Key correction | Results tab → correctKey → reversal+replacement ledger + question revision → explicit re-release | F-01 leak affects Normal totals |
 | Device replacement | redeem a fresh bound code → old lease+registry revoked → new session | old AuthSession stays valid (F-02) |
 | Sign out | typed "i take the risk", server refuses EVENT_RUNNING while managing a live event | seat frees ~2 min after last poll |

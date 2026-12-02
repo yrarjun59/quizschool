@@ -761,7 +761,7 @@ dl.gloss dd { margin: 0; font-size: 14.5px; border-left: 2px solid var(--border)
     <li>Approve the <strong>ruleset</strong>, finish the <strong>checklist</strong>, and wait for every eligible school to flip their <strong>ready</strong> toggle.</li>
     <li><strong>Prepare &amp; confirm</strong>: press <em>Start</em>, confirm in the dialog, then pick the first style — <strong>Normal Quiz</strong> or <strong>Rapid Quiz</strong> (both options stay faded until the start is confirmed). The public display plays a 5-second countdown; the elapsed timer starts the moment the event is <em>running</em>.</li>
     <li>Run the <strong>modules</strong> — Normal Quiz rounds and Rapid Quiz runs; the Cockpit hands off from one to the other (“Proceed to Rapid Quiz” / “Start Normal Quiz”).</li>
-    <li><strong>End → finalize → release</strong>. Released results appear publicly on <code>/results</code>.</li>
+    <li><strong>Finish rounds → review &amp; release</strong>. Released results appear publicly on <code>/results</code>; <strong>End event</strong> archives the event afterwards.</li>
   </ol>
 
   <h3>Event-day run book</h3>
@@ -779,7 +779,7 @@ dl.gloss dd { margin: 0; font-size: 14.5px; border-left: 2px solid var(--border)
       <tr><td><strong>T−5 min</strong></td><td>Brief participants, silence phones</td><td>Stage</td><td>Explain pass rules, halved pass time and the fullscreen freeze rule once, clearly</td></tr>
       <tr><td><strong>10:00</strong></td><td>Start — confirm, choose style, count down</td><td><code>/host</code></td><td>Confirmation dialog → quiz-style chooser → 5-second countdown; timer starts at <em>running</em>, projector follows automatically</td></tr>
       <tr><td><strong>Mid-event</strong></td><td>Normal rounds → Rapid Quiz</td><td><code>/host</code></td><td>Pause available in both modules; use it for hall noise or clarifications</td></tr>
-      <tr><td><strong>End</strong></td><td>End competition → finalize</td><td><code>/host</code></td><td>Timer stops at <em>finished</em>; scores sealed at <em>finalized</em></td></tr>
+      <tr><td><strong>End</strong></td><td>Finish rounds → review results</td><td><code>/host</code></td><td>Timer stops at <em>finished</em>; screens show results pending</td></tr>
       <tr><td><strong>+10 min</strong></td><td>Release results</td><td><code>/host</code> or <code>/owner</code></td><td><code>/results</code> goes public; keep the projector on standings</td></tr>
       <tr><td><strong>+1 day</strong></td><td>Archive the event</td><td><code>/owner</code></td><td>Unused codes already expired at event end; school records persist</td></tr>
     </tbody>
@@ -977,8 +977,8 @@ dl.gloss dd { margin: 0; font-size: 14.5px; border-left: 2px solid var(--border)
       <tr><td><code>lobby</code></td><td>Doors open. Schools redeem codes, appear in the roster and flip their ready toggles.</td><td>Watch registered/total, nudge schools, force-close registration if needed.</td></tr>
       <tr><td><code>running</code></td><td>Competition live. <code>startedAt</code> is set — the elapsed timer runs.</td><td>Steer rounds, record verdicts, start/pause Rapid Quiz.</td></tr>
       <tr><td><code>paused</code></td><td>Suspended via <code>suspend</code>. Timer keeps its position; no plays are accepted.</td><td><code>recover</code> to resume exactly where things stopped.</td></tr>
-      <tr><td><code>finished</code></td><td><code>endCompetition</code> called. <code>finishedAt</code> set — the timer is stopped.</td><td>Finalize scores, prepare the release.</td></tr>
-      <tr><td><code>finalized</code></td><td>Scores sealed into an immutable computation. No further scoring commands accepted.</td><td>Release results to the public.</td></tr>
+      <tr><td><code>finished</code></td><td><code>endCompetition</code> called. <code>finishedAt</code> set — the timer is stopped; screens show results pending.</td><td>Review the standings, then release them.</td></tr>
+      <tr><td><code>finalized</code></td><td>Legacy state for older events: scores sealed into an immutable computation.</td><td>Release results to the public.</td></tr>
       <tr><td><code>released</code></td><td>Standings visible on <code>/results</code> (<code>public=1</code>).</td><td>Archive when the event is wrapped up.</td></tr>
       <tr><td><code>archived</code></td><td>Read-only. Kept for history, audit and next-event planning.</td><td>View only.</td></tr>
       <tr><td><code>aborted</code></td><td>Terminal. All <em>unused</em> access codes expire immediately; school records persist for the record.</td><td>Nothing — start a fresh event instead.</td></tr>
@@ -2173,7 +2173,7 @@ dl.gloss dd { margin: 0; font-size: 14.5px; border-left: 2px solid var(--border)
   <h3>Pause / resume / results reveal</h3>
   <ul class="tight">
     <li><strong>Suspend</strong> freezes play everywhere — use it for disturbances, clarifications or screen repairs. <strong>Recover</strong> resumes precisely.</li>
-    <li><strong>End → Finalize</strong> seals scores; <strong>Release</strong> makes standings public on <code>/results</code> and lights up the landing-page links. Keep the projector on standings for the award moment.</li>
+    <li><strong>Finish rounds</strong> stops the clock and moves every screen to a results-pending view; <strong>Release</strong> makes standings public on <code>/results</code> and lights up the landing-page links. Keep the projector on standings for the award moment, then <strong>End event</strong> when the hall is done.</li>
   </ul>
 
   <h3>Handling disconnections</h3>

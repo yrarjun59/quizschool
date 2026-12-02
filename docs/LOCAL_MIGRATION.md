@@ -274,8 +274,9 @@ No timer changes, no penalty policy (none approved), no OS lockdown claims.
 ### Competition lifecycle (host)
 
 `draft → prepared → lobby → running → (paused ⇄ recovery) → finished →
-finalized → released → archived`, plus `aborted`. End revokes codes +
-sessions; archive requires release/finalize/abort first. Official start
+released → archived`, plus `aborted`. `finalized` remains a legacy state
+for older events; new events release directly from `finished`. End revokes
+codes + sessions; archive requires release/abort first. Official start
 gates: approved rule version, locked set, valid media, eligible schools.
 
 ## 10. Batch 04 additions
