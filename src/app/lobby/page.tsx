@@ -522,7 +522,9 @@ export default function ParticipantLobby() {
         )}
       </main>
 
-      <AppFooter unobtrusive={snapPoll.data?.competition.lifecycle === "running"} />
+      {/* Once the event is over the desk shows its final standings, not a
+          join/lobby entry point — suppress the footer navigation there. */}
+      <AppFooter unobtrusive={eventEnded || snapPoll.data?.competition.lifecycle === "running"} />
     </div>
   )
 }

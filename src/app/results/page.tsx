@@ -188,7 +188,10 @@ function ResultsInner() {
             </>
           )}
         </main>
-        <AppFooter />
+        {/* 2026-12-02: a released results page is a final page — never
+            offer the lobby/Join path from a public result. Removing the
+            footer nav leaves Home/Join/Demo off this screen entirely. */}
+        <AppFooter unobtrusive />
       </div>
     )
   }
