@@ -591,9 +591,7 @@ export async function POST(
         if (!["released", "aborted"].includes(comp.lifecycle)) {
           throw new DomainError(
             "INVALID_STATE",
-            comp.lifecycle === "finished"
-              ? "Finalize and release the results before ending the event."
-              : "Release the results before ending the event.",
+            "Release the results before ending the event.",
             409
           )
         }

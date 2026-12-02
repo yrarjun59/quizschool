@@ -459,7 +459,9 @@ const LIFECYCLE: Record<string, string[]> = {
   running: ["paused", "recovery", "finished", "aborted"],
   paused: ["running", "recovery", "aborted"],
   recovery: ["running", "aborted"],
-  finished: ["finalized", "aborted"],
+  // 2026-12-02: a finished event can be released directly — finalize is a
+  // legacy intermediate state, not a required host step.
+  finished: ["finalized", "released", "aborted"],
   finalized: ["released", "aborted"],
   released: ["archived"],
   archived: [],

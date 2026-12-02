@@ -257,12 +257,15 @@ export async function computeResults(competitionId: string): Promise<ReleasedRes
   }
 }
 
-/** Publish the final snapshot after the host finalizes the event. */
+/** Publish the final snapshot after the host finishes (or finalizes) the event. */
 export async function releaseResults(competitionId: string, actorUserId: string, note?: string) {
   const comp = await db.competition.findUnique({ where: { id: competitionId } })
   if (!comp) throw new DomainError("NOT_FOUND", "Event not found.", 404)
-  if (!["finalized", "released"].includes(comp.lifecycle)) {
-    throw new DomainError("INVALID_STATE", "Finalize the event before releasing results.", 409)
+  // 2026-12-02: publishing is the host's single post-event action. A
+  // finished event can go straight to released; "finalized" remains a
+  // valid legacy state, but it is no longer a required intermediate step.
+  if (!["finished", "finalized", "released"].includes(comp.lifecycle)) {
+    throw new DomainError("INVALID_STATE", "Finish the rounds before releasing results.", 409)
   }
   const latest = await db.resultRelease.findFirst({
     where: { competitionId },

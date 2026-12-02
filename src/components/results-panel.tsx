@@ -117,11 +117,17 @@ export function ResultsPanel({ competitionId, lifecycle }: { competitionId: stri
           }`}>
             {d.status === "released" ? (lang === "ne" ? "प्रकाशित" : "released") : lang === "ne" ? "रोकिएको" : "withheld"}
           </Badge>
-          <Button size="sm" className="rounded-[10px]" disabled={busy !== null || !["finalized", "released"].includes(lifecycle)}
+          <Button size="sm" className="rounded-[10px]" disabled={busy !== null || !["finished", "finalized", "released"].includes(lifecycle)}
             onClick={() => op("release", { op: "release", note: note || undefined })}>
-            <Send aria-hidden /> {lang === "ne" ? "नतिजा प्रकाशित गर्नुहोस्" : "Release results"}
+            <Send aria-hidden /> {d.releasedAt
+              ? (lang === "ne" ? "नयाँ संस्करण प्रकाशित गर्नुहोस्" : "Release new revision")
+              : (lang === "ne" ? "नतिजा प्रकाशित गर्नुहोस्" : "Release results")}
           </Button>
-          {lifecycle === "finished" && <span className="text-xs text-secondary-slate">{lang === "ne" ? "पहिले Launch ट्याबमा Finalize गर्नुहोस्।" : "Finalize in the Launch tab first."}</span>}
+          {["finished", "finalized"].includes(lifecycle) && (
+            <span className="text-xs text-secondary-slate">
+              {lang === "ne" ? "माथिको नतिजा जाँच गरेर प्रकाशित गर्नुहोस्।" : "Review the standings above, then release when ready."}
+            </span>
+          )}
           <Button size="sm" variant="outline" className="rounded-[10px]" asChild>
             <a href={`/api/competitions/${competitionId}/results?csv=1`}>
               <Download aria-hidden /> CSV
@@ -318,11 +324,11 @@ export function ResultsPanel({ competitionId, lifecycle }: { competitionId: stri
                     : "Release the results first — End event unlocks only after the public snapshot exists.")
                   : lifecycle === "finished"
                     ? (lang === "ne"
-                      ? "नतिजा अन्तिम रूप दिनुहोस् र Results ट्याबबाट प्रकाशित गर्नुहोस् — त्यसपछि मात्र कार्यक्रम समाप्त गर्न सकिन्छ।"
-                      : "Finalize the results and release them from the Results tab — End event unlocks after that release.")
+                      ? "माथिको नतिजा जाँचेर प्रकाशित गर्नुहोस् — त्यसपछि मात्र कार्यक्रम समाप्त गर्न सकिन्छ।"
+                      : "Review the standings above and release them — End event unlocks after that release.")
                     : (lang === "ne"
-                      ? "कार्यक्रम समाप्त गर्न अघि राउन्ड बन्द गरेर नतिजा अन्तिम रूप दिनुहोस् र प्रकाशित गर्नुहोस्।"
-                      : "Finish the rounds, finalize the results and release them before the event can be ended.")}
+                      ? "कार्यक्रम समाप्त गर्न अघि राउन्ड बन्द गरेर नतिजा प्रकाशित गर्नुहोस्।"
+                      : "Finish the rounds, review the results and release them before the event can be ended.")}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {lifecycle !== "archived" && (
@@ -340,7 +346,7 @@ export function ResultsPanel({ competitionId, lifecycle }: { competitionId: stri
                   : (lang === "ne" ? "कार्यक्रम समाप्त गर्ने" : "End event")}
             </Button>
           )}
-          {lifecycle === "finalized" && (
+          {["finished", "finalized"].includes(lifecycle) && (
             <span className="text-[11px] font-semibold text-[#8a6a1f]">
               {lang === "ne" ? "नतिजा अझ प्रकाशित भएको छैन।" : "Results are still withheld."}
             </span>

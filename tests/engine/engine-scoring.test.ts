@@ -144,6 +144,10 @@ describe("competition.canTransition — lifecycle state machine", () => {
     }
   })
 
+  test("a finished event can release directly without the legacy finalize step", () => {
+    expect(canTransition("finished", "released")).toBeTrue()
+  })
+
   test("skipping states is refused (draft cannot jump to running)", () => {
     expect(canTransition("draft", "running")).toBeFalse()
     expect(canTransition("lobby", "finished")).toBeFalse()
