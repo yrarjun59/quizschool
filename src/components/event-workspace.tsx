@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AppHeader, AppFooter, Brand, ConnectionPill, LanguageToggle, SignOutButton } from "@/components/shell"
 import { StateError, StateLoading } from "@/components/states"
@@ -10,6 +10,7 @@ import { RulesEditor, QuickRulesEditor } from "@/components/rules-editor"
 import { NormalCockpit } from "@/components/normal-cockpit"
 import { QuickCockpit } from "@/components/quick-cockpit"
 import { ResultsPanel } from "@/components/results-panel"
+import { assignSchoolBadges } from "@/lib/school-code"
 import { apiGet, apiPost, ApiCallError } from "@/lib/client/api"
 import { useLang, usePolling } from "@/lib/client/hooks"
 import { t } from "@/lib/i18n"
@@ -277,7 +278,7 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="mt-6">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-[12px] bg-muted-sand p-1 sm:inline-flex sm:w-fit sm:flex-nowrap sm:gap-0 sm:p-[3px] [&>button]:min-w-0 [&>button]:justify-center [&>button]:px-2 [&>button]:text-[11px] sm:[&>button]:text-sm">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-[12px] bg-muted-sand p-1 sm:flex sm:w-full sm:flex-wrap sm:gap-1.5 sm:p-1.5 [&>button]:justify-center [&>button]:px-2 [&>button]:text-[11px] sm:[&>button]:flex-none sm:[&>button]:px-3.5 sm:[&>button]:text-xs lg:[&>button]:text-sm">
           {/* 2026-12-02 tab signals: completed tabs carry a green tick and a
               slight fade; the Launch tab flips into a LIVE pill (pulse) once
               the event is running; the Game Console pulses while a round plays. */}
@@ -424,6 +425,30 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
         {/* -------- Console: exactly ONE live round style at a time -------- */}
         {eventStarted && (
           <TabsContent value="console" className="mt-4">
+            {lifecycle === "finished" ? (
+              <div className="rounded-[18px] border border-gold/40 bg-gold/10 px-6 py-8 text-center">
+                <CheckCircle2 size={28} className="mx-auto text-[#9b741d]" aria-hidden />
+                <h3 className="font-editorial mt-3 text-xl font-semibold text-ink">{lang === "ne" ? "कार्यक्रम समाप्त भयो" : "Event ended"}</h3>
+                <p className="mx-auto mt-2 max-w-lg text-sm text-secondary-slate">
+                  {lang === "ne" ? "राउन्डहरू बन्द छन्। Launch ट्याबमा नतिजा अन्तिम रूप दिनुहोस्, त्यसपछि Results ट्याबमा प्रकाशित गर्नुहोस्।" : "Rounds are closed. Finalize in the Launch tab, then release results from the Results tab."}
+                </p>
+                <Button className="mt-4 rounded-[10px]" onClick={() => setTab("launch")}>
+                  {lang === "ne" ? "नतिजा अन्तिम रूप दिनुहोस्" : "Finalize results"}
+                </Button>
+              </div>
+            ) : lifecycle === "finalized" || lifecycle === "released" ? (
+              <div className="rounded-[18px] border border-leaf/30 bg-soft-green/50 px-6 py-8 text-center">
+                <Trophy size={28} className="mx-auto text-leaf" aria-hidden />
+                <h3 className="font-editorial mt-3 text-xl font-semibold text-ink">{lifecycle === "released" ? (lang === "ne" ? "नतिजा प्रकाशित भयो" : "Results are released") : (lang === "ne" ? "नतिजा तयार छ" : "Results are ready")}</h3>
+                <p className="mx-auto mt-2 max-w-lg text-sm text-secondary-slate">
+                  {lifecycle === "released" ? (lang === "ne" ? "सहभागीहरूले आफ्नो स्थान र सार्वजनिक स्क्रिनले पूर्ण नतिजा देख्न सक्छन्।" : "Participants can see their rank, and the public display can show the full standings.") : (lang === "ne" ? "सहभागी र सार्वजनिक स्क्रिनमा देखाउन Results ट्याबमा नतिजा प्रकाशित गर्नुहोस्।" : "Release results in the Results tab to show rankings on participant and public screens.")}
+                </p>
+                <Button variant="outline" className="mt-4 rounded-[10px]" onClick={() => setTab("results")}>
+                  {lang === "ne" ? "नतिजा हेर्नुहोस्" : "View results"}
+                </Button>
+              </div>
+            ) : (
+            <>
             {/* mode bar: what is in play + the deliberate switch action */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-card px-4 py-3 qs-card-shadow">
               <div className="flex items-center gap-2.5 text-sm">
@@ -469,13 +494,15 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
             ) : (
               <ConsoleChooser lang={lang} onStart={startRound} lifecycle={lifecycle} />
             )}
+            </>
+            )}
           </TabsContent>
         )}
 
         {/* -------- results (only after the event has run) -------- */}
         {eventStarted && (
           <TabsContent value="results" className="mt-4">
-            <ResultsPanel competitionId={compD.id} />
+            <ResultsPanel competitionId={compD.id} lifecycle={lifecycle} />
           </TabsContent>
         )}
       </Tabs>
@@ -962,6 +989,8 @@ function Roster({
   onEditSchool: (school: CompetitionDetail["schools"][number]) => void
   onDeleteSchool: (schoolId: string) => void
 }) {
+  // mnemonic badges next to the roster code (demo-faithful identity)
+  const schoolBadges = useMemo(() => assignSchoolBadges(comp.schools), [comp.schools])
   return (
     <div className="rounded-[18px] border border-border bg-card p-5 qs-card-shadow">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -998,7 +1027,10 @@ function Roster({
             <tbody>
               {comp.schools.map((s) => (
                 <tr key={s.id} className="border-b border-border/60 align-middle">
-                  <td className="py-2.5 pr-2 font-mono text-xs">{s.code}</td>
+                  <td className="py-2.5 pr-2 font-mono text-xs">
+                    {schoolBadges.get(s.id) ?? s.code}
+                    <span className="block text-[10px] text-secondary-slate/60">{s.code}</span>
+                  </td>
                   <td className="py-2.5 pr-2">
                     <span className="qs-wrap-anywhere">{lang === "ne" && s.nameNp ? s.nameNp : s.name}</span>
                     {lang !== "ne" && s.nameNp && (

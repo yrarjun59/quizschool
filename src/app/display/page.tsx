@@ -1,17 +1,19 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import { Brand } from "@/components/shell"
 import { apiGet } from "@/lib/client/api"
 import { useLang, usePolling } from "@/lib/client/hooks"
 import { pickBilingual, useSiteContent, type SiteContentPublic } from "@/lib/client/site"
+import { assignSchoolBadges } from "@/lib/school-code"
 import type { CompetitionDetail } from "@/lib/types"
 import { Button } from "@/components/ui/button"
+import { playResultBurst, useSoundReady } from "@/lib/client/sound-cues"
 import {
   Maximize, Minimize, Trophy, Hourglass, MonitorPlay, Volume2, Pause, Zap,
   FileText, Image as ImageIcon, Headphones, Clapperboard, Layers,
-  GraduationCap, CheckCircle2, Loader2, School, Crown, Ticket, HeartHandshake,
+  GraduationCap, CheckCircle2, Loader2, School, Crown, Ticket, HeartHandshake, VolumeX,
 } from "lucide-react"
 
 interface CompSnapshot {
@@ -40,6 +42,8 @@ interface PublicCodesSheet {
 export default function PublicDisplay() {
   const { lang } = useLang()
   const [fullscreen, setFullscreen] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const soundReady = useSoundReady()
   // the admin-editable welcome / thank-you / advertisement copy + logos —
   // polled so projector edits appear live
   const site = useSiteContent()
@@ -129,6 +133,9 @@ export default function PublicDisplay() {
             {lang === "ne" ? "सार्वजनिक प्रदर्शन" : "Public display"}
           </span>
           <nav className="ml-auto flex items-center gap-2">
+            <Button variant="outline" size="sm" className="rounded-[10px] border-ivory/25 bg-transparent text-ivory hover:bg-ivory/10" onClick={() => setSoundEnabled(!soundEnabled)} aria-label={soundEnabled ? "Mute celebration sounds" : "Enable celebration sounds"} title={soundEnabled ? "Mute celebration sounds" : "Enable celebration sounds"}>
+              {soundEnabled ? <Volume2 size={17} aria-hidden /> : <VolumeX size={17} aria-hidden />}
+            </Button>
             <Button
               variant="outline" size="sm"
               className="rounded-[10px] border-ivory/25 bg-transparent text-ivory hover:bg-ivory/10"
@@ -190,7 +197,7 @@ export default function PublicDisplay() {
               ) : comp.lifecycle === "running" || comp.lifecycle === "paused" ? (
                 <LiveBoard comp={comp} lang={lang} paused={comp.lifecycle === "paused"} />
               ) : comp.lifecycle === "released" ? (
-                <ReleasedBoard comp={comp} lang={lang} site={site} />
+                <ReleasedBoard comp={comp} lang={lang} site={site} soundEnabled={soundEnabled && soundReady} />
               ) : ["finished", "finalized", "archived"].includes(comp.lifecycle) ? (
                 /* 2026-12-02: the host clicked Finish → the room sees the
                     ENDING screen ("this event has ended" + winner congrats +
@@ -226,16 +233,15 @@ export default function PublicDisplay() {
                 alt="Footer mark"
                 width={28}
                 height={15}
-                className="shrink-0 max-w-[120px] rounded-[3px] object-contain"
+                className="h-auto shrink-0 max-w-[120px] rounded-[3px] object-contain"
               />
             ) : (
-              <Image
+              <img
                 src="/brand/barna-book.png"
                 alt="Barna mark"
                 width={28}
                 height={13}
-                className="shrink-0 rounded-[3px] object-contain"
-                unoptimized
+                className="h-auto shrink-0 rounded-[3px] object-contain"
               />
             )}
             <span className="text-center text-[10.5px] font-bold tracking-[0.05em] text-ivory/85">
@@ -686,6 +692,7 @@ interface NormalStageState {
     category: string | null; media: { url: string; kind: string; caption: string | null }[]
     key: string
   }
+  revealedAnswer: null | { answer: string; answerNp: string | null; explanation: string | null }
   round: null | { id: string; title: string; titleNp: string | null; type: string }
   scoreboard: { schoolId: string; code: string; total: number }[]
   serverNow: string
@@ -714,6 +721,10 @@ function LiveBoard({ comp, lang, paused }: { comp: CompetitionDetail; lang: "en"
     ),
     { intervalMs: 1000 }
   )
+  // mnemonic badges (GYAN/EVER/ANNA) — derived from names, fallback roster
+  // code. Keep this hook above the early return so the hook order is stable.
+  const badges = useMemo(() => assignSchoolBadges(comp.schools), [comp.schools])
+
   if (quickPoll.data?.state === "active") {
     return <QuickBoard comp={comp} lang={lang} d={quickPoll.data} />
   }
@@ -723,6 +734,10 @@ function LiveBoard({ comp, lang, paused }: { comp: CompetitionDetail; lang: "en"
   const activeCode = comp.schools.find((s) => s.id === turn?.activeSchoolId)
   const round = d?.round ?? null
   const revealedOrClosed = !!q && !!turn && ["CLOSED", "REVEALED"].includes(turn.state)
+  // demo-faithful reveal (2026-12-01): the answer itself publishes to the
+  // big screen in gold the moment the turn is REVEALED (server-gated)
+  const revealedAnswer = d?.revealedAnswer ?? null
+  const badgeFor = (id: string | null | undefined) => (id ? badges.get(id) ?? null : null)
 
   return (
     <section className="mt-8 flex flex-1 flex-col">
@@ -813,8 +828,29 @@ function LiveBoard({ comp, lang, paused }: { comp: CompetitionDetail; lang: "en"
                 ))}
               </div>
             )}
-            {/* revealed state: question stays up, answer in the host's hands */}
-            {revealedOrClosed && (
+            {/* revealed state: the hall reads the answer from the big screen —
+                gold answer + optional explanation (demo scene 10). Older
+                snapshots without a revealed answer keep the pointer card. */}
+            {revealedOrClosed && revealedAnswer && (
+              <div className="mt-8 flex max-w-4xl flex-col items-center gap-3">
+                <span className="inline-flex items-center gap-2 rounded-full border border-gold/50 bg-gold/15 px-5 py-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-gold">
+                  <Trophy size={13} aria-hidden />
+                  {lang === "ne" ? "उत्तर प्रकाशित" : "Answer revealed"}
+                </span>
+                <p className="font-editorial text-4xl font-bold leading-tight text-gold qs-wrap-anywhere lg:text-5xl">
+                  {revealedAnswer.answer}
+                </p>
+                {revealedAnswer.answerNp && (
+                  <p className="font-np text-2xl font-semibold text-gold/85 qs-wrap-anywhere">{revealedAnswer.answerNp}</p>
+                )}
+                {revealedAnswer.explanation && (
+                  <p className="mt-1 max-w-3xl text-base leading-relaxed text-ivory/70 qs-wrap-anywhere">
+                    {revealedAnswer.explanation}
+                  </p>
+                )}
+              </div>
+            )}
+            {revealedOrClosed && !revealedAnswer && (
               <span className="mt-7 inline-flex items-center gap-2 rounded-full border border-gold/50 bg-gold/15 px-5 py-2 text-sm font-bold text-gold">
                 <Trophy size={15} aria-hidden />
                 {lang === "ne" ? "उत्तर प्रकाशित — सञ्चालकलाई हेर्नुहोस्" : "Answer revealed — watch the host"}
@@ -825,7 +861,7 @@ function LiveBoard({ comp, lang, paused }: { comp: CompetitionDetail; lang: "en"
           <>
             <Hourglass className="text-gold/80" size={56} aria-hidden />
             <h2 className="font-editorial mt-6 max-w-3xl text-3xl font-semibold leading-snug qs-wrap-anywhere lg:text-4xl">
-              {activeCode?.code} {lang === "ne" ? "प्रश्न छान्दै …" : "is choosing a question …"}
+              {badgeFor(turn?.activeSchoolId) ?? activeCode?.code} {lang === "ne" ? "प्रश्न छान्दै …" : "is choosing a question …"}
             </h2>
           </>
         ) : (
@@ -864,10 +900,10 @@ function LiveBoard({ comp, lang, paused }: { comp: CompetitionDetail; lang: "en"
         </div>
         <div className="rounded-[14px] border border-ivory/15 bg-ivory/5 px-4 py-3">
           <p className="text-[11px] font-bold uppercase tracking-wide text-ivory/60">{lang === "ne" ? "स्कोरबोर्ड" : "Scoreboard"}</p>
-          <ul className="mt-1 flex flex-wrap gap-x-3 text-xs">
+          <ul className="qs-clock mt-1 flex flex-wrap gap-x-3 text-xs">
             {[...(d?.scoreboard ?? [])].sort((a, b) => b.total - a.total).map((s) => (
-              <li key={s.schoolId} className="qs-clock">
-                {s.code} <strong>{s.total}</strong>
+              <li key={s.schoolId}>
+                {badgeFor(s.schoolId) ?? s.code} <strong>{s.total}</strong>
               </li>
             ))}
           </ul>
@@ -988,7 +1024,7 @@ const RANK_KIT: Record<number, {
   },
 }
 
-function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "en" | "ne"; site: SiteContentPublic | null }) {
+function ReleasedBoard({ comp, lang, site, soundEnabled }: { comp: CompetitionDetail; lang: "en" | "ne"; site: SiteContentPublic | null; soundEnabled: boolean }) {
   // released standings only — never more than the host released. READ THE
   // PUBLIC SNAPSHOT (?public=1): the projector is anonymous — the session-
   // required staff branch of the results endpoint answered 401 here, so the
@@ -1007,7 +1043,7 @@ function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
       }>(`/api/competitions/${comp.id}/results?public=1`).catch(() => null),
       [comp.id]
     ),
-    { intervalMs: 5000 }
+    { intervalMs: 1500 }
   )
   // advertiser block (logo + message) — the ceremony's sponsor beat comes
   // in through the shared site-content poll (prop `site`)
@@ -1015,9 +1051,17 @@ function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
   const released = d?.released ?? null
   const rows = released?.rows ?? d?.rows ?? []
   const hasRows = rows.length > 0
+  const playedRevision = useRef<number | null>(null)
+  useEffect(() => {
+    if (!soundEnabled || !hasRows || !released || playedRevision.current === released.revision) return
+    playedRevision.current = released.revision
+    playResultBurst()
+  }, [soundEnabled, hasRows, released])
   const podiumCount = Math.max(1, Math.min(10, Math.floor(site?.podiumCount ?? 4)))
   const podiumRows = rows.slice(0, podiumCount)
   const fullListDelay = `${0.3 + podiumRows.length * 0.35 + 0.35}s`
+  // mnemonic badges (demo scene 16: the podium carries GYAN-style chips)
+  const badges = useMemo(() => assignSchoolBadges(comp.schools), [comp.schools])
 
   return (
     <section className="relative mt-3 flex flex-1 flex-col items-center">
@@ -1087,6 +1131,11 @@ function ReleasedBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
                     >
                       {r.name}
                     </span>
+                    {badges.get(r.schoolId) && (
+                      <span className="qs-clock hidden shrink-0 rounded-full border border-ivory/25 bg-ivory/10 px-2.5 py-0.5 text-[11px] font-bold tracking-widest text-ivory/80 sm:inline">
+                        {badges.get(r.schoolId)}
+                      </span>
+                    )}
                   </span>
                   <span
                     className={`qs-clock relative z-10 shrink-0 font-bold ${

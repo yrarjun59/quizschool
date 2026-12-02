@@ -1197,7 +1197,7 @@ export interface NormalSnapshot {
     }[]
   }
   questionPublic: null | {
-    // NEVER includes the answer; revealed flag gates it client-side too
+    // NEVER includes the answer; the answer rides only in revealedAnswer
     key: string | null // stable question identity for projector framing (P2)
     prompt: string
     promptNp: string | null
@@ -1206,6 +1206,12 @@ export interface NormalSnapshot {
     category: string | null
     media: { url: string; kind: string; caption: string | null }[]
   }
+  // Demo-faithful reveal (2026-12-01): the moment the turn is REVEALED the
+  // answer publishes to the PUBLIC snapshot so the whole hall reads it from
+  // the big screen (gold answer + optional explanation), exactly like the
+  // original /demo/classic scene 10. Gated HARD on the REVEALED state —
+  // before reveal this stays null and questionPublic still never carries it.
+  revealedAnswer: null | { answer: string; answerNp: string | null; explanation: string | null }
   questionPrivate: null | { answer: string; answerNp: string | null; explanation: string | null; alternatives: string[] }
   // current round info for the public display (question type host selected)
   round: null | { id: string; title: string; titleNp: string | null; type: string }
@@ -1274,6 +1280,7 @@ export async function normalSnapshot(
 
   let questionPublic: NormalSnapshot["questionPublic"] = null
   let questionPrivate: NormalSnapshot["questionPrivate"] = null
+  let revealedAnswer: NormalSnapshot["revealedAnswer"] = null
   if (latest?.questionId && ["PUBLISHED", "ANSWERING", "ADJUDICATION", "PASS_PENDING", "CLOSED", "REVEALED"].includes(latest.state)) {
     const q = await db.question.findUnique({
       where: { id: latest.questionId },
@@ -1302,6 +1309,14 @@ export async function normalSnapshot(
           answerNp: q.answerNp,
           explanation: q.explanation,
           alternatives: meta.alternatives ?? [],
+        }
+      }
+      // public reveal: the answer publishes ONLY once the turn is REVEALED
+      if (latest.state === "REVEALED") {
+        revealedAnswer = {
+          answer: q.answer,
+          answerNp: q.answerNp,
+          explanation: q.explanation,
         }
       }
     }
@@ -1394,6 +1409,7 @@ export async function normalSnapshot(
       : null,
     questionPublic,
     questionPrivate,
+    revealedAnswer,
     round: roundRow
       ? { id: roundRow.id, title: roundRow.title, titleNp: roundRow.titleNp, type: roundRow.type }
       : null,

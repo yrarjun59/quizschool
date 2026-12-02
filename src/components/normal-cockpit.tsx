@@ -1,15 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { apiGet, apiPost, ApiCallError } from "@/lib/client/api"
 import { useLang, usePolling } from "@/lib/client/hooks"
 import { t } from "@/lib/i18n"
+import { assignSchoolBadges } from "@/lib/school-code"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { toast } from "@/hooks/use-toast"
-import { StateEmpty, StateLoading } from "@/components/states"
+import { StateEmpty, StateError, StateLoading } from "@/components/states"
 import {
   Check, X, Clock, Ban, Forward, Eye, Play, Users, Trophy, Mic,
   Pause, RotateCcw, ImageIcon, CheckCircle2, XCircle, ArrowRightCircle,
@@ -273,7 +274,16 @@ export function NormalCockpit({ competitionId, schools }: {
     } finally { setBusy(null) }
   }
 
-  if (!d) return <StateLoading />
+  // mnemonic badges (GYAN/EVER) — the demo's scoreboard identity, derived
+  // from names; roster codes stay the system identity underneath. Keep this
+  // hook above the loading return so the hook order is stable.
+  const badges = useMemo(() => assignSchoolBadges(schools), [schools])
+
+  if (!d) {
+    return poll.error
+      ? <StateError message={poll.error} retry={poll.refresh} />
+      : <StateLoading />
+  }
 
   const turn = d.turn
   const schoolById = (id: string | null) => schools.find((s) => s.id === id)
@@ -281,6 +291,10 @@ export function NormalCockpit({ competitionId, schools }: {
   const ownerSchool = schoolById(turn?.ownerSchoolId ?? null)
   const nextSchool = schoolById(d.nextSchoolId)
   const canControl = d.viewer.canControl
+  const badgeOf = (id: string | null | undefined) => {
+    const s = schoolById(id ?? null)
+    return (id && badges.get(id)) || s?.code || "?"
+  }
 
   // module not started
   if (d.moduleState !== "active" && d.moduleState !== "paused") {
@@ -598,7 +612,7 @@ export function NormalCockpit({ competitionId, schools }: {
                             : "border-transparent text-secondary-slate"
                     }`}
                   >
-                    <span className="truncate">{s.code}</span>
+                    <span className="truncate">{badges.get(s.id) ?? s.code}</span>
                     {isActive && (
                       turn?.answerTriggeredAt ? (
                         <Mic size={13} className="shrink-0 text-leaf" aria-label="answering" />
@@ -626,7 +640,7 @@ export function NormalCockpit({ competitionId, schools }: {
             <ul className="mt-2 space-y-1">
               {[...d.scoreboard].sort((a, b) => b.total - a.total).map((s) => (
                 <li key={s.schoolId} className="flex items-center justify-between text-xs">
-                  <span className="truncate text-secondary-slate">{s.code}</span>
+                  <span className="truncate text-secondary-slate">{badges.get(s.schoolId) ?? s.code}</span>
                   <span className={`qs-clock font-bold ${s.total < 0 ? "text-destructive" : "text-ink"}`}>{s.total}</span>
                 </li>
               ))}
@@ -776,11 +790,11 @@ export function NormalCockpit({ competitionId, schools }: {
                         <Forward size={14} className="text-leaf" aria-hidden />
                         {autoCountdown !== null
                           ? (lang === "ne"
-                            ? `अर्को प्रश्न ${autoCountdown}s मा — ${nextSchool?.code ?? "…"}`
-                            : `Next question in ${autoCountdown}s — ${nextSchool?.code ?? "…"}`)
+                            ? `अर्को प्रश्न ${autoCountdown}s मा — ${badgeOf(nextSchool?.id)}`
+                            : `Next question in ${autoCountdown}s — ${badgeOf(nextSchool?.id)}`)
                           : (lang === "ne"
-                            ? `अर्को प्रश्न: ${nextSchool?.code ?? "…"}`
-                            : `Next question: ${nextSchool?.code ?? "…"}`)}
+                            ? `अर्को प्रश्न: ${badgeOf(nextSchool?.id)}`
+                            : `Next question: ${badgeOf(nextSchool?.id)}`)}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                         <Button
@@ -859,7 +873,7 @@ export function NormalCockpit({ competitionId, schools }: {
           {!noOpenTurn && turn && ["SELECTED", "TURN_PREP"].includes(turn.state) && (
             <div className="flex flex-1 flex-col items-center justify-center text-center">
               <p className="text-[11px] font-bold uppercase tracking-wide text-secondary-slate">
-                {lang === "ne" ? "यो पालोको विद्यालय" : "Turn belongs to"} · {ownerSchool?.code ?? "—"} {ownerSchool ? `— ${lang === "ne" && ownerSchool.nameNp ? ownerSchool.nameNp : ownerSchool.name}` : ""}
+                {lang === "ne" ? "यो पालोको विद्यालय" : "Turn belongs to"} · {badgeOf(ownerSchool?.id)} {ownerSchool ? `— ${lang === "ne" && ownerSchool.nameNp ? ownerSchool.nameNp : ownerSchool.name}` : ""}
               </p>
               {turn.questionId ? (
                 <>
@@ -908,7 +922,7 @@ export function NormalCockpit({ competitionId, schools }: {
             <div className="flex flex-1 flex-col items-center justify-center text-center">
               <Users className="text-leaf/60" size={36} aria-hidden />
               <p className="mt-3 max-w-md text-sm font-semibold text-ink">
-                {activeSchool?.code} {lang === "ne" ? "प्रश्न छान्दै …" : "is selecting a question …"}
+                {badgeOf(activeSchool?.id)} {lang === "ne" ? "प्रश्न छान्दै …" : "is selecting a question …"}
               </p>
               <p className="mt-1 text-xs text-secondary-slate">
                 {lang === "ne" ? "सहभागी स्क्रिनमा टायल/विषय छनोट देखिन्छ।" : "The participant screen shows tile/category selection."}
@@ -920,8 +934,8 @@ export function NormalCockpit({ competitionId, schools }: {
           {turn && ["PUBLISHED", "ANSWERING", "ADJUDICATION", "PASS_PENDING", "CLOSED", "REVEALED"].includes(turn.state) && d.questionPublic && (
             <div className="flex flex-1 flex-col items-center justify-center text-center">
               <p className="text-[11px] font-bold uppercase tracking-wide text-secondary-slate">
-                {ownerSchool?.code ?? "—"}
-                {turn.passOrdinal > 0 ? ` · ${lang === "ne" ? "पास" : "pass"} #${turn.passOrdinal} → ${activeSchool?.code ?? "—"}` : ""}
+                {badgeOf(ownerSchool?.id)}
+                {turn.passOrdinal > 0 ? ` · ${lang === "ne" ? "पास" : "pass"} #${turn.passOrdinal} → ${badgeOf(activeSchool?.id)}` : ""}
               </p>
               <p className="max-w-2xl text-lg font-semibold leading-relaxed text-ink qs-wrap-anywhere sm:text-xl">
                 {d.questionPublic.prompt || `(${d.questionPublic.format} ${lang === "ne" ? "मिडिया प्रश्न" : "media question"})`}
@@ -1146,8 +1160,8 @@ export function NormalCockpit({ competitionId, schools }: {
             <p className="flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-1.5 text-xs font-bold text-[#8a6a1f]">
               <Mic size={13} aria-hidden />
               {lang === "ne"
-                ? `${activeSchool?.code ?? "सहभागी"} ले माइक लिन नदिएसम्म निर्णय बन्द — प्रतीक्षा गर्नुहोस्।`
-                : `${activeSchool?.code ?? "The participant"} hasn't taken the mic yet — verdicts unlock once they start answering.`}
+                ? `${badgeOf(activeSchool?.id)} ले माइक लिन नदिएसम्म निर्णय बन्द — प्रतीक्षा गर्नुहोस्।`
+                : `${badgeOf(activeSchool?.id)} hasn't taken the mic yet — verdicts unlock once they start answering.`}
             </p>
           )}
           <div

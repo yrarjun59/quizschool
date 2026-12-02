@@ -453,6 +453,41 @@
   animation-delay: var(--rise-delay, 0s);
 }
 
+/* Each participant sees their own rank first, with a distinct reveal. */
+@keyframes qs-personal-gold {
+  from { opacity: 0; transform: translateY(36px) scale(0.78) rotate(-3deg); }
+  65%  { opacity: 1; transform: translateY(-8px) scale(1.06) rotate(1deg); }
+  to   { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+}
+@keyframes qs-personal-silver {
+  from { opacity: 0; transform: translateX(-64px) scale(0.94); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes qs-personal-bronze {
+  from { opacity: 0; transform: rotate(8deg) scale(0.8); }
+  to   { opacity: 1; transform: rotate(0) scale(1); }
+}
+@keyframes qs-personal-fourth {
+  from { opacity: 0; transform: translateY(48px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes qs-personal-thanks {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.qs-personal-rank-1 { animation: qs-personal-gold 1s ease-out both; }
+.qs-personal-rank-2 { animation: qs-personal-silver 0.85s ease-out both; }
+.qs-personal-rank-3 { animation: qs-personal-bronze 0.85s ease-out both; }
+.qs-personal-rank-4 { animation: qs-personal-fourth 0.8s ease-out both; }
+.qs-personal-rank-thanks,
+.qs-thank-you-entrance { animation: qs-personal-thanks 0.8s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .qs-personal-rank-1, .qs-personal-rank-2, .qs-personal-rank-3,
+  .qs-personal-rank-4, .qs-personal-rank-thanks, .qs-thank-you-entrance {
+    animation: none;
+  }
+}
+
 /* Final-standings rank medals (2026-12-02): ranks 1–4 pop in on mount and
    each breathes a halo in its OWN metal (gold / silver / bronze / green —
    the rank kits its class selects). Compositor-only; the global

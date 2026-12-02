@@ -1,12 +1,13 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppHeader, AppFooter, Brand, ConnectionPill, LanguageToggle } from "@/components/shell"
 import { StateError, StateLoading } from "@/components/states"
 import { apiGet, apiPost, ApiCallError, newRequestId } from "@/lib/client/api"
 import { useHeartbeat, useLang, useMe, usePolling } from "@/lib/client/hooks"
 import { useRoleRedirect } from "@/lib/client/use-role-redirect"
 import { t } from "@/lib/i18n"
+import { assignSchoolBadges } from "@/lib/school-code"
 import type { CompetitionDetail, CompetitionSummary } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,10 +17,11 @@ import {
 } from "@/components/ui/alert-dialog"
 import { motion } from "framer-motion"
 import { RankMedal } from "@/components/rank-medal"
+import { playTick, useSoundReady } from "@/lib/client/sound-cues"
 import {
   CheckCircle2, Hourglass, MonitorUp, Volume2, HandMetal, Megaphone, Eye,
   XCircle, HelpCircle, SkipForward, TimerOff, Trophy, TriangleAlert, ShieldAlert,
-  LogOut, Loader2, Mic, HeartHandshake, HandHelping, Crown,
+  LogOut, Loader2, Mic, HeartHandshake, HandHelping, Crown, VolumeX,
 } from "lucide-react"
 
 interface StatsPayload {
@@ -55,6 +57,9 @@ export default function ParticipantLobby() {
   // minimized, exited fullscreen). The overlay shows when the desk returns.
   const [violation, setViolation] = useState<{ count: number; kind: string } | null>(null)
   const violationCountRef = useRef(0)
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const soundReady = useSoundReady()
+  const lastTickRef = useRef("")
 
   // deep link: /lobby?event=<code or id> selects the competition (join redirects here with the code)
   const [linkedEventId] = useState<string | null>(() => {
@@ -131,6 +136,28 @@ export default function ParticipantLobby() {
   // released snapshot (access:"public" branch of the results endpoint).
   const eventEnded = !!snapPoll.data?.competition &&
     ["finished", "finalized", "released", "archived"].includes(snapPoll.data.competition.lifecycle)
+  const soundDeadline = quickPoll.data?.state === "active"
+    ? quickPoll.data.deadline
+    : enginePoll.data?.turn?.answerDeadline ?? null
+  const soundServerNow = quickPoll.data?.state === "active"
+    ? quickPoll.data.serverNow
+    : enginePoll.data?.serverNow ?? null
+  useEffect(() => {
+    if (!soundEnabled || !soundReady || !soundDeadline || !soundServerNow || eventEnded) return
+    const remainingAtStart = new Date(soundDeadline).getTime() - new Date(soundServerNow).getTime()
+    const started = Date.now()
+    const tick = () => {
+      if (document.hidden) return
+      const seconds = Math.ceil((remainingAtStart - (Date.now() - started)) / 1000)
+      if (seconds < 1 || seconds > 10) return
+      const key = `${soundDeadline}:${seconds}`
+      if (lastTickRef.current === key) return
+      lastTickRef.current = key
+      playTick()
+    }
+    const timer = setInterval(tick, 200)
+    return () => clearInterval(timer)
+  }, [soundEnabled, soundReady, soundDeadline, soundServerNow, eventEnded])
   const finalPoll = usePolling(
     useCallback(
       () =>
@@ -139,7 +166,7 @@ export default function ParticipantLobby() {
           : Promise.resolve(null),
       [eventId, eventEnded, isSchool]
     ),
-    { intervalMs: 5000, paused: !eventId || !eventEnded || !isSchool }
+    { intervalMs: 1500, paused: !eventId || !eventEnded || !isSchool }
   )
 
   // focus telemetry (best-effort, debounced): visibility + fullscreen + blur.
@@ -259,6 +286,9 @@ export default function ParticipantLobby() {
         <Brand />
         <nav className="ml-auto flex items-center gap-3">
           <ConnectionPill connected={snapPoll.connected} />
+          <Button variant="ghost" size="sm" onClick={() => setSoundEnabled(!soundEnabled)} aria-label={soundEnabled ? "Mute timer sounds" : "Enable timer sounds"} title={soundEnabled ? "Mute timer sounds" : "Enable timer sounds"}>
+            {soundEnabled ? <Volume2 size={17} aria-hidden /> : <VolumeX size={17} aria-hidden />}
+          </Button>
           <LanguageToggle />
         </nav>
       </AppHeader>
@@ -537,6 +567,10 @@ function LiveNormalScreens(props: {
   const { eventId, lang, engine, mySchoolId, schools } = props
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  // mnemonic badge for the actively-answering school (demo-faithful desks);
+  // competition-wide assignment keeps badges unique even with similar names.
+  // Keep this hook above every early return so the hook order is stable.
+  const schoolBadges = useMemo(() => assignSchoolBadges(schools), [schools])
 
   async function select(body: Record<string, unknown>) {
     setBusy(true); setErr(null)
@@ -617,7 +651,9 @@ function LiveNormalScreens(props: {
 
   const turn = engine.turn
   const isMyTurn = turn?.activeSchoolId === mySchoolId
-  const activeCode = schools.find((s) => s.id === turn?.activeSchoolId)?.code
+  const activeCode =
+    (turn?.activeSchoolId ? schoolBadges.get(turn.activeSchoolId) : null) ??
+    schools.find((s) => s.id === turn?.activeSchoolId)?.code
   const iAmSelecting = turn?.state === "SELECTION_OPEN" && isMyTurn
   const q = engine.questionPublic
   const answering = turn && ["ANSWERING", "ADJUDICATION", "PASS_PENDING"].includes(turn.state)
@@ -1348,22 +1384,12 @@ function FinalStandingsCard({
   mySchoolId: string | null
 }) {
   const mine = released.rows.find((r) => r.schoolId === mySchoolId) ?? null
+  const rankClass = mine?.rank != null && mine.rank <= 4 ? `qs-personal-rank-${mine.rank}` : "qs-personal-rank-thanks"
   return (
-    <div className="rounded-[18px] border border-gold/40 bg-card p-6 qs-card-shadow sm:p-8">
+    <div className={`rounded-[18px] border border-gold/40 bg-card p-6 qs-card-shadow sm:p-8 ${rankClass}`}>
       <div className="text-center">
-        <div className="qs-champion-glow mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
-          <Trophy className="text-[#8a6a1f]" size={30} aria-hidden />
-        </div>
-        <h2 className="font-editorial mt-4 text-2xl font-semibold text-ink">
-          {lang === "ne" ? "अन्तिम नतिजा" : "Final standings"}
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-secondary-slate">
-          {lang === "ne"
-            ? "विजेताहरूलाई बधाई! सहभागिताका लागी सबै विद्यालयलाई धन्यवाद।"
-            : "Congratulations to the winners — and thank you to every participating school."}
-        </p>
         {mine?.rank != null && (
-          <div className="qs-podium-rise mx-auto mt-5 flex w-fit items-center gap-3 rounded-[16px] border border-leaf/40 bg-soft-green px-5 py-3 text-left text-leaf" role="status" aria-live="polite" data-testid="my-final-rank">
+          <div className="mx-auto mb-5 flex w-fit items-center gap-3 rounded-[16px] border border-leaf/40 bg-soft-green px-5 py-3 text-left text-leaf" role="status" aria-live="polite" data-testid="my-final-rank">
             <RankMedal rank={mine.rank} size="md" />
             <span>
               <span className="block text-xs font-bold uppercase tracking-wide">
@@ -1376,6 +1402,17 @@ function FinalStandingsCard({
             <span className="qs-clock ml-2 border-l border-leaf/20 pl-4 text-2xl font-bold">{mine.combined}</span>
           </div>
         )}
+        <div className="qs-champion-glow mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
+          <Trophy className="text-[#8a6a1f]" size={30} aria-hidden />
+        </div>
+        <h2 className="font-editorial mt-4 text-2xl font-semibold text-ink">
+          {lang === "ne" ? "अन्तिम नतिजा" : "Final standings"}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-secondary-slate">
+          {lang === "ne"
+            ? "विजेताहरूलाई बधाई! सहभागिताका लागी सबै विद्यालयलाई धन्यवाद।"
+            : "Congratulations to the winners — and thank you to every participating school."}
+        </p>
       </div>
 
       <p className="mt-5 flex items-center justify-center gap-2 text-center text-xs font-semibold text-secondary-slate">
@@ -1393,7 +1430,7 @@ function FinalStandingsCard({
  */
 function EventEndedCard({ lang }: { lang: "en" | "ne" }) {
   return (
-    <div className="rounded-[18px] border border-gold/40 bg-card p-8 text-center qs-card-shadow">
+    <div className="qs-thank-you-entrance rounded-[18px] border border-gold/40 bg-card p-8 text-center qs-card-shadow">
       <div className="qs-champion-glow mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
         <HeartHandshake size={30} className="text-[#8a6a1f]" aria-hidden />
       </div>
