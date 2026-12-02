@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { toast } from "@/hooks/use-toast"
 import { StateLoading, StatePending } from "@/components/states"
 import { RankMedal } from "@/components/rank-medal"
-import { Trophy, Download, Send, Wrench, RefreshCcw } from "lucide-react"
+import { Trophy, Download, Send, Wrench, RefreshCcw, Archive } from "lucide-react"
 
 interface ResultsState {
   access: "staff"
@@ -66,6 +66,27 @@ export function ResultsPanel({ competitionId, lifecycle }: { competitionId: stri
       await apiPost(`/api/competitions/${competitionId}/results`, body)
       poll.refresh()
       toast({ description: t(lang, "saved") })
+      return true
+    } catch (e) {
+      toast({ variant: "destructive", description: e instanceof ApiCallError ? e.message : t(lang, "error") })
+      return false
+    } finally { setBusy(null) }
+  }
+
+  // 2026-12-02: the final host action. It stays locked until the released
+  // snapshot exists — closing an event must never hide unpublished results.
+  async function endEvent() {
+    setBusy("end")
+    try {
+      await apiPost(`/api/competitions/${competitionId}/launch`, { op: "archive" })
+      poll.refresh()
+      toast({
+        description: lifecycle === "aborted"
+          ? (lang === "ne" ? "कार्यक्रम संग्रहित भयो।" : "Event archived.")
+          : (lang === "ne"
+            ? "कार्यक्रम समाप्त भयो — नतिजा सार्वजनिक रहनेछ।"
+            : "Event ended — the released results stay public."),
+      })
       return true
     } catch (e) {
       toast({ variant: "destructive", description: e instanceof ApiCallError ? e.message : t(lang, "error") })
@@ -264,6 +285,67 @@ export function ResultsPanel({ competitionId, lifecycle }: { competitionId: stri
             {d.correctionNotes.map((c, i) => <li key={i}>• {c}</li>)}
           </ul>
         )}
+      </div>
+
+      {/* 2026-12-02: End event — the last step, deliberately below the
+          results controls. It stays disabled until this event has a
+          released snapshot, so archiving can never bury the standings. */}
+      <div className={`rounded-[18px] border p-5 qs-card-shadow ${
+        lifecycle === "released"
+          ? "border-leaf/40 bg-soft-green/40"
+          : "border-border bg-card"
+      }`}>
+        <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+          <Archive size={15} className="text-secondary-slate" aria-hidden />
+          {lang === "ne" ? "कार्यक्रम समाप्त गर्ने" : "End the event"}
+        </h3>
+        <p className="mt-1 max-w-2xl text-xs leading-5 text-secondary-slate">
+          {lifecycle === "released"
+            ? (lang === "ne"
+              ? "नतिजा सार्वजनिक भइसके। कार्यक्रम समाप्त गर्दा प्रकाशित नतिजा नै सार्वजनिक रहन्छ — स्कोरबोर्ड बन्द गरेर कार्यक्रम संग्रहित हुन्छ।"
+              : "Results are public. Ending the event keeps the released standings available while closing the scoreboard and archiving the event.")
+            : lifecycle === "aborted"
+              ? (lang === "ne"
+                ? "यो कार्यक्रम रद्द भएको हो — प्रकाशित गर्न नतिजा छैन। संग्रह गरेर हटाउनुहोस्।"
+                : "This event was aborted — there are no results to release. Archive it to file it away.")
+              : lifecycle === "archived"
+                ? (lang === "ne"
+                  ? "कार्यक्रम संग्रहित भइसकेको छ; प्रकाशित नतिजा पढ्न योग्य रहन्छ।"
+                  : "This event is archived. Its released results remain readable.")
+                : lifecycle === "finalized"
+                  ? (lang === "ne"
+                    ? "पहिले माथिबाट नतिजा प्रकाशित गर्नुहोस् — त्यसपछि मात्र कार्यक्रम समाप्त गर्न सकिन्छ।"
+                    : "Release the results first — End event unlocks only after the public snapshot exists.")
+                  : lifecycle === "finished"
+                    ? (lang === "ne"
+                      ? "नतिजा अन्तिम रूप दिनुहोस् र Results ट्याबबाट प्रकाशित गर्नुहोस् — त्यसपछि मात्र कार्यक्रम समाप्त गर्न सकिन्छ।"
+                      : "Finalize the results and release them from the Results tab — End event unlocks after that release.")
+                    : (lang === "ne"
+                      ? "कार्यक्रम समाप्त गर्न अघि राउन्ड बन्द गरेर नतिजा अन्तिम रूप दिनुहोस् र प्रकाशित गर्नुहोस्।"
+                      : "Finish the rounds, finalize the results and release them before the event can be ended.")}
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {lifecycle !== "archived" && (
+            <Button
+              size="sm"
+              className="rounded-[10px]"
+              disabled={busy !== null || !["released", "aborted"].includes(lifecycle)}
+              onClick={() => void endEvent()}
+            >
+              <Archive size={14} aria-hidden />
+              {busy === "end"
+                ? "…"
+                : lifecycle === "aborted"
+                  ? (lang === "ne" ? "संग्रह गर्ने" : "Archive event")
+                  : (lang === "ne" ? "कार्यक्रम समाप्त गर्ने" : "End event")}
+            </Button>
+          )}
+          {lifecycle === "finalized" && (
+            <span className="text-[11px] font-semibold text-[#8a6a1f]">
+              {lang === "ne" ? "नतिजा अझ प्रकाशित भएको छैन।" : "Results are still withheld."}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   )

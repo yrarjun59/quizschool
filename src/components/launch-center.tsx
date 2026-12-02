@@ -338,7 +338,7 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
                     disabled={busy !== null}
                     onClick={() => setFinishOpen(true)}
                   >
-                    <Square aria-hidden /> {t(lang, "finish")}
+                    <Square aria-hidden /> {lang === "ne" ? "राउन्ड समाप्त" : "Finish rounds"}
                   </Button>
                 </>
               )}
@@ -353,7 +353,7 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
                     disabled={busy !== null}
                     onClick={() => setFinishOpen(true)}
                   >
-                    <Square aria-hidden /> {t(lang, "finish")}
+                    <Square aria-hidden /> {lang === "ne" ? "राउन्ड समाप्त" : "Finish rounds"}
                   </Button>
                 </>
               )}
@@ -362,7 +362,28 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
                   <CheckCircle2 aria-hidden /> {lang === "ne" ? "नतिजा अन्तिम रूप दिनुहोस्" : "Finalize results"}
                 </Button>
               )}
-              {["finalized", "released", "aborted"].includes(lifecycle) && (
+              {/* 2026-12-02: the event can only be closed AFTER its results
+                  are public. A finalized-but-unreleased event keeps the
+                  button visible but disabled, so the required steps stay
+                  obvious instead of archiving the standings away. */}
+              {lifecycle === "finalized" && (
+                <Button
+                  variant="outline"
+                  className="rounded-[10px]"
+                  disabled
+                  title={lang === "ne"
+                    ? "पहिले Results ट्याबमा नतिजा प्रकाशित गर्नुहोस्।"
+                    : "Release the results in the Results tab first."}
+                >
+                  <Archive aria-hidden /> {lang === "ne" ? "कार्यक्रम समाप्त गर्ने" : "End event"}
+                </Button>
+              )}
+              {lifecycle === "released" && (
+                <Button variant="outline" className="rounded-[10px]" disabled={busy !== null} onClick={() => op("End event", "archive")}>
+                  <Archive aria-hidden /> {lang === "ne" ? "कार्यक्रम समाप्त गर्ने" : "End event"}
+                </Button>
+              )}
+              {lifecycle === "aborted" && (
                 <Button variant="outline" className="rounded-[10px]" disabled={busy !== null} onClick={() => op("Archive", "archive")}>
                   <Archive aria-hidden /> {lang === "ne" ? "संग्रह गर्ने" : "Archive"}
                 </Button>
@@ -373,6 +394,21 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
                 </a>
               </Button>
             </div>
+
+            {lifecycle === "finished" && (
+              <p className="mt-2 text-[11px] font-semibold text-secondary-slate">
+                {lang === "ne"
+                  ? "पहिले नतिजा अन्तिम रूप दिनुहोस्, त्यसपछि Results ट्याबमा प्रकाशित गर्नुहोस् — त्यसपछि मात्र कार्यक्रम समाप्त गर्न सकिन्छ।"
+                  : "Finalize here, release from the Results tab, then End event — results stay private until that release."}
+              </p>
+            )}
+            {lifecycle === "finalized" && (
+              <p className="mt-2 text-[11px] font-semibold text-[#8a6a1f]">
+                {lang === "ne"
+                  ? "नतिजा अझ सार्वजनिक भएको छैन — Results ट्याबमा गएर प्रकाशित गर्नुहोस्; त्यसपछि मात्र कार्यक्रम समाप्त गर्न सकिन्छ।"
+                  : "Results are not public yet — release them in the Results tab to unlock End event."}
+              </p>
+            )}
 
             {/* 2026-12-02: SCREEN WARNING toggle — ON arms the screen-violation
                 freeze-lock (desks watch focus/blur, the host table pulses red);
@@ -686,22 +722,23 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
         </DialogContent>
       </Dialog>
 
-      {/* finish confirmation — a proper dialog with the consequences spelled
-          out; after the event ends the same dialog flips into the RUNTIME
-          SUMMARY (duration + what was played) so the host sees the recap
-          before closing it (Batch 16, Q4) */}
+      {/* finish-rounds confirmation — a proper dialog with the consequences
+          spelled out; after the rounds end the same dialog flips into the
+          RUNTIME SUMMARY (duration + what was played) so the host sees the
+          recap before closing it (Batch 16, Q4). Finishing the rounds is not
+          ending the event: the results still need finalize + release. */}
       <Dialog open={finishOpen} onOpenChange={(v) => { if (!v) setFinishSummary(null); setFinishOpen(v) }}>
         <DialogContent className="rounded-[18px] sm:max-w-[480px]">
           {finishSummary ? (
             <>
               <DialogHeader>
                 <DialogTitle className="font-editorial">
-                  {lang === "ne" ? "कार्यक्रम सम्पन्न — रनटाइम सारांश" : "Event finished — runtime summary"}
+                  {lang === "ne" ? "राउन्ड सम्पन्न — रनटाइम सारांश" : "Rounds finished — runtime summary"}
                 </DialogTitle>
                 <DialogDescription>
                   {lang === "ne"
-                    ? "तलको विवरण Results ट्याबमा पनि सधैँ उपलब्ध छ।"
-                    : "The details below stay available on the Results tab."}
+                    ? "तलको विवरण Results ट्याबमा पनि सधैँ उपलब्ध छ। अब नतिजा अन्तिम रूप दिएर प्रकाशित गर्नुहोस्।"
+                    : "The details below stay available on the Results tab. Next, finalize and release the results."}
                 </DialogDescription>
               </DialogHeader>
               <div className="grid grid-cols-2 gap-3">
@@ -751,12 +788,12 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
             <>
               <DialogHeader>
                 <DialogTitle className="font-editorial">
-                  {lang === "ne" ? "कार्यक्रम समाप्त गर्ने?" : "Finish the event?"}
+                  {lang === "ne" ? "राउन्डहरू समाप्त गर्ने?" : "Finish the rounds?"}
                 </DialogTitle>
                 <DialogDescription>
                   {lang === "ne"
-                    ? "कोडहरू तुरुन्तै खारेज हुन्छन्, घडी रोकिन्छ र नतिजा जम्मा हुन्छ। यो निर्णय अन्तिम हो।"
-                    : "Access codes expire immediately, the clock stops and the results freeze. This decision is final."}
+                    ? "कोडहरू तुरुन्तै खारेज हुन्छन् र घडी रोकिन्छ। नतिजा अझै सार्वजनिक हुँदैन — अन्तिम रूप दिएर Results ट्याबबाट प्रकाशित गर्नुहोस्, त्यसपछि «कार्यक्रम समाप्त गर्ने» बाट बन्द गर्नुहोस्।"
+                    : "Access codes expire and the clock stops. Results are not public yet — finalize and release them in the Results tab, then use End event to close the event."}
                 </DialogDescription>
               </DialogHeader>
               <div className="rounded-[12px] border border-border bg-ivory px-4 py-3 text-xs leading-5 text-secondary-slate">
@@ -771,8 +808,8 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
                 </p>
                 <p className="mt-1.5">
                   {lang === "ne"
-                    ? "समाप्त भएपछि रनटाइम सारांश (अवधि + प्रश्न सङ्ख्या) देखिन्छ।"
-                    : "After finishing, the runtime summary (duration + questions played) appears here."}
+                    ? "राउन्ड समाप्त भएपछि रनटाइम सारांश (अवधि + प्रश्न सङ्ख्या) देखिन्छ।"
+                    : "After finishing the rounds, the runtime summary (duration + questions played) appears here."}
                 </p>
               </div>
               <DialogFooter className="flex-wrap gap-2">
@@ -794,7 +831,7 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
                     poll.refresh()
                   }}
                 >
-                  <Square aria-hidden /> {busy !== null ? "…" : (lang === "ne" ? "समाप्त गर्नुहोस्" : "Finish the event")}
+                  <Square aria-hidden /> {busy !== null ? "…" : (lang === "ne" ? "राउन्ड समाप्त गर्नुहोस्" : "Finish rounds")}
                 </Button>
               </DialogFooter>
             </>

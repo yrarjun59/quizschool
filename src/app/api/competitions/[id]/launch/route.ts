@@ -583,8 +583,19 @@ export async function POST(
         break
       }
       case "archive": {
-        if (!["released", "finalized", "aborted"].includes(comp.lifecycle)) {
-          throw new DomainError("INVALID_STATE", "Release, finalize or abort before archiving.", 409)
+        // 2026-12-02: results must be public before the event is closed.
+        // Archiving a merely finalized event used to hide an unreleased
+        // result set forever — the release is the last required step.
+        // Aborted events are the exception: they have no results to
+        // release, so archiving them only files the cancelled event away.
+        if (!["released", "aborted"].includes(comp.lifecycle)) {
+          throw new DomainError(
+            "INVALID_STATE",
+            comp.lifecycle === "finished"
+              ? "Finalize and release the results before ending the event."
+              : "Release the results before ending the event.",
+            409
+          )
         }
         await db.competition.update({ where: { id: competitionId }, data: { lifecycle: "archived", version: { increment: 1 } } })
         result.lifecycle = "archived"

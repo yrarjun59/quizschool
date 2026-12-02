@@ -726,7 +726,7 @@ function FinishBody({ p, np }: { p: number; np: NP }) {
           )}
         >
           <Square size={13} aria-hidden />
-          {ended ? np("Event finished", "कार्यक्रम समाप्त") : np("End event", "कार्यक्रम समाप्त गर्नुहोस्")}
+          {ended ? np("Rounds finished", "राउन्ड सम्पन्न") : np("Finish rounds", "राउन्ड समाप्त गर्नुहोस्")}
         </button>
         {ended && (
           <button
