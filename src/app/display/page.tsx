@@ -188,7 +188,8 @@ export default function PublicDisplay() {
 
             {/* center stage — full width, the school names float AROUND it.
                 Audience flow: welcome/ads → access codes (join) → ready →
-                live quiz → released standings → thank-you ending. */}
+                live quiz → results pending → released standings → archived
+                thank-you. */}
             <div className={`relative flex flex-1 flex-col ${comp.lifecycle === "released" ? "mt-4" : "mt-6"}`}>
               {preStart && preBoard === "codes" ? (
                 <CodesBoard codes={codesPoll.data?.codes ?? []} totals={codesPoll.data!.totals} lang={lang} />
@@ -198,11 +199,13 @@ export default function PublicDisplay() {
                 <LiveBoard comp={comp} lang={lang} paused={comp.lifecycle === "paused"} />
               ) : comp.lifecycle === "released" ? (
                 <ReleasedBoard comp={comp} lang={lang} site={site} soundEnabled={soundEnabled && soundReady} />
-              ) : ["finished", "finalized", "archived"].includes(comp.lifecycle) ? (
-                /* 2026-12-02: the host clicked Finish → the room sees the
-                    ENDING screen ("this event has ended" + winner congrats +
-                    advertiser block) immediately — "check back shortly" was
-                    the wrong message for a concluded event. */
+              ) : comp.lifecycle === "finished" || comp.lifecycle === "finalized" ? (
+                /* 2026-12-02: the rounds are over, but the results are not
+                    public yet. This board keeps the room informed while the
+                    host reviews and releases the standings — no premature
+                    "thank you" and no dead "View results" link. */
+                <ResultsPendingBoard lang={lang} site={site} />
+              ) : comp.lifecycle === "archived" ? (
                 <ThankYouBoard comp={comp} lang={lang} site={site} />
               ) : preStart ? (
                 <WelcomeBoard comp={comp} lang={lang} site={site} />
@@ -1254,11 +1257,42 @@ function AdStrip({ lang, site }: { lang: "en" | "ne"; site: SiteContentPublic | 
 }
 
 /**
- * ThankYouBoard — the final screen of the audience flow: the host has
- * finished (or archived) the event. "This event has ended", congratulations
- * to the top rankers, a warm thank-you to the participants, and the
- * advertiser block (logo + message). Standings stay reachable one click
- * away once released.
+ * ResultsPendingBoard — the bridge between "Finish rounds" and the host
+ * releasing the standings. The event is not over for the audience until
+ * the results are public, so this board says the scores are being checked
+ * and never shows a dead "View results" link.
+ */
+function ResultsPendingBoard({ lang, site }: { lang: "en" | "ne"; site: SiteContentPublic | null }) {
+  return (
+    <section className="flex flex-1 flex-col items-center justify-center text-center">
+      <div className="qs-champion-glow flex h-20 w-20 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
+        <Hourglass className="text-gold" size={42} aria-hidden />
+      </div>
+      <p className="mt-6 text-xs font-bold uppercase tracking-[0.28em] text-gold/80">
+        {lang === "ne" ? "राउन्ड सम्पन्न" : "Rounds complete"}
+      </p>
+      <h2 className="font-editorial mt-3 max-w-4xl text-4xl font-semibold leading-tight qs-wrap-anywhere lg:text-6xl">
+        {lang === "ne" ? "नतिजा जाँचिँदै छ" : "Results are being checked"}
+      </h2>
+      <p className="mt-4 max-w-2xl text-lg font-semibold text-ivory/70">
+        {lang === "ne"
+          ? "सञ्चालकले अन्तिम अङ्क जाँच गर्दैछन्। नतिजा प्रकाशित हुनासाथ यही स्क्रिनमा देखिनेछ।"
+          : "The host is checking the final scores. The standings will appear here as soon as they are released."}
+      </p>
+      <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-5 py-2 text-sm font-bold text-gold/85">
+        <Loader2 size={15} className="animate-spin" aria-hidden />
+        {lang === "ne" ? "कृपया पर्खनुहोस् …" : "Please wait …"}
+      </div>
+      <AdStrip lang={lang} site={site} />
+    </section>
+  )
+}
+
+/**
+ * ThankYouBoard — the final screen of the archived event. "This event has
+ * ended", congratulations to the top rankers, a warm thank-you to the
+ * participants, and the advertiser block (logo + message). Standings stay
+ * reachable one click away only when a released snapshot exists.
  */
 function ThankYouBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "en" | "ne"; site: SiteContentPublic | null }) {
   // released standings for the winner congratulations (public snapshot)
@@ -1301,13 +1335,15 @@ function ThankYouBoard({ comp, lang, site }: { comp: CompetitionDetail; lang: "e
             : `Congratulations to our top rankers — ${top.map((r) => r.name).join(", ")}`}
         </p>
       )}
-      <a
-        href={`/results?public=1&event=${comp.code}`}
-        className="mt-6 inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-5 py-2 text-sm font-bold text-gold qs-transition hover:bg-gold/20"
-      >
-        <Trophy size={14} aria-hidden />
-        {lang === "ne" ? "नतिजा हेर्नुहोस्" : "View results"}
-      </a>
+      {resPoll.data?.released && (
+        <a
+          href={`/results?public=1&event=${comp.code}`}
+          className="mt-6 inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-5 py-2 text-sm font-bold text-gold qs-transition hover:bg-gold/20"
+        >
+          <Trophy size={14} aria-hidden />
+          {lang === "ne" ? "नतिजा हेर्नुहोस्" : "View results"}
+        </a>
+      )}
       {/* the advertiser beat: the ENDING advertisement (sponsor logo + message) */}
       <AdStrip lang={lang} site={site} />
     </section>

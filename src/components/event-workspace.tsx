@@ -372,7 +372,7 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
 
         {/* -------- Launch Center (single control point) -------- */}
         <TabsContent value="launch" className="mt-4">
-          <LaunchCenter competitionId={compD.id} />
+          <LaunchCenter competitionId={compD.id} onOpenResults={() => setTab("results")} />
         </TabsContent>
 
         {/* -------- schools / roster -------- */}
@@ -427,13 +427,13 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
           <TabsContent value="console" className="mt-4">
             {lifecycle === "finished" ? (
               <div className="rounded-[18px] border border-gold/40 bg-gold/10 px-6 py-8 text-center">
-                <CheckCircle2 size={28} className="mx-auto text-[#9b741d]" aria-hidden />
-                <h3 className="font-editorial mt-3 text-xl font-semibold text-ink">{lang === "ne" ? "कार्यक्रम समाप्त भयो" : "Event ended"}</h3>
+                <Trophy size={28} className="mx-auto text-[#9b741d]" aria-hidden />
+                <h3 className="font-editorial mt-3 text-xl font-semibold text-ink">{lang === "ne" ? "राउन्ड सम्पन्न" : "Rounds complete"}</h3>
                 <p className="mx-auto mt-2 max-w-lg text-sm text-secondary-slate">
-                  {lang === "ne" ? "राउन्डहरू बन्द छन्। Launch ट्याबमा नतिजा अन्तिम रूप दिनुहोस्, त्यसपछि Results ट्याबमा प्रकाशित गर्नुहोस्।" : "Rounds are closed. Finalize in the Launch tab, then release results from the Results tab."}
+                  {lang === "ne" ? "नतिजा तयार छ। Results ट्याबमा जाँचेर सहभागी र सार्वजनिक स्क्रिनमा प्रकाशित गर्नुहोस्।" : "Results are ready. Review them in the Results tab, then release them to participant and public screens."}
                 </p>
-                <Button className="mt-4 rounded-[10px]" onClick={() => setTab("launch")}>
-                  {lang === "ne" ? "नतिजा अन्तिम रूप दिनुहोस्" : "Finalize results"}
+                <Button className="mt-4 rounded-[10px]" onClick={() => setTab("results")}>
+                  {lang === "ne" ? "नतिजा जाँचेर प्रकाशित गर्नुहोस्" : "Review & release results"}
                 </Button>
               </div>
             ) : lifecycle === "finalized" || lifecycle === "released" ? (
@@ -444,7 +444,7 @@ export function EventWorkspace({ eventParam }: { eventParam: string }) {
                   {lifecycle === "released" ? (lang === "ne" ? "सहभागीहरूले आफ्नो स्थान र सार्वजनिक स्क्रिनले पूर्ण नतिजा देख्न सक्छन्।" : "Participants can see their rank, and the public display can show the full standings.") : (lang === "ne" ? "सहभागी र सार्वजनिक स्क्रिनमा देखाउन Results ट्याबमा नतिजा प्रकाशित गर्नुहोस्।" : "Release results in the Results tab to show rankings on participant and public screens.")}
                 </p>
                 <Button variant="outline" className="mt-4 rounded-[10px]" onClick={() => setTab("results")}>
-                  {lang === "ne" ? "नतिजा हेर्नुहोस्" : "View results"}
+                  {lifecycle === "released" ? (lang === "ne" ? "नतिजा हेर्नुहोस्" : "View results") : (lang === "ne" ? "नतिजा जाँचेर प्रकाशित गर्नुहोस्" : "Review & release results")}
                 </Button>
               </div>
             ) : (

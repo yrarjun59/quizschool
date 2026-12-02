@@ -151,7 +151,7 @@ function ResultsInner() {
           ) : !rel ? (
             <div className="mt-8">
               <StateDisabled
-                label={lang === "ne" ? "नतिजा अझ प्रकाशित भएको छैन।" : "Results have not been released yet."}
+                label={lang === "ne" ? "नतिजा जाँचिँदै छ — प्रकाशित हुनासाथ यहाँ देखिनेछ।" : "Results are being checked and will appear here once the host releases them."}
               />
             </div>
           ) : (

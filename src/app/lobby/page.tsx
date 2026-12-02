@@ -369,11 +369,12 @@ export default function ParticipantLobby() {
             {/* DESK MODE PRIORITY (BUG-11 fix 2026-12-01 + end-of-event
                 2026-12-02): a FINISHED event takes over the desk first — the
                 released standings (ranked, animated medals) once the host
-                releases them, otherwise the thank-you ended card. The stale
-                Rapid tally / pre-start lobby must never resurface here.
-                Then the live chain: Quick question > live Normal > Rapid
-                tally > completed > waiting. Keyed by questionId: each new
-                question REMOUNTS the desk so the armed selection resets. */}
+                releases them, otherwise a rounds-complete/results-pending
+                card. The stale Rapid tally / pre-start lobby must never
+                resurface here. Then the live chain: Quick question > live
+                Normal > Rapid tally > completed > waiting. Keyed by
+                questionId: each new question REMOUNTS the desk so the
+                armed selection resets. */}
             {eventEnded ? (
               finalPoll.data?.released?.rows?.length ? (
                 <div className="mx-auto mt-8 w-full max-w-[680px] flex-1">
@@ -385,7 +386,7 @@ export default function ParticipantLobby() {
                 </div>
               ) : (
                 <div className="mx-auto mt-8 w-full max-w-[680px] flex-1">
-                  <EventEndedCard lang={lang} />
+                  <EventEndedCard lang={lang} lifecycle={comp.lifecycle} />
                 </div>
               )
             ) : quickLive && quickPoll.data?.question && !quickPoll.data.finished ? (
@@ -1426,23 +1427,33 @@ function FinalStandingsCard({
 }
 
 /**
- * EventEndedCard — the thank-you ending screen for participant desks
- * (2026-12-02): shown once the host finishes the event and until the
- * released standings replace it on the desk.
+ * EventEndedCard — the participant desk card between "Finish rounds" and
+ * the released standings (2026-12-02). While the host is checking scores
+ * it says the rounds are complete and results are coming; once the event
+ * is archived without a release it becomes the final thank-you.
  */
-function EventEndedCard({ lang }: { lang: "en" | "ne" }) {
+function EventEndedCard({ lang, lifecycle }: { lang: "en" | "ne"; lifecycle: string }) {
+  const pending = lifecycle === "finished" || lifecycle === "finalized"
   return (
     <div className="qs-thank-you-entrance rounded-[18px] border border-gold/40 bg-card p-8 text-center qs-card-shadow">
       <div className="qs-champion-glow mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold/50 bg-gold/15">
-        <HeartHandshake size={30} className="text-[#8a6a1f]" aria-hidden />
+        {pending
+          ? <Hourglass size={30} className="text-[#8a6a1f]" aria-hidden />
+          : <HeartHandshake size={30} className="text-[#8a6a1f]" aria-hidden />}
       </div>
       <h2 className="font-editorial mt-4 text-2xl font-semibold text-ink">
-        {lang === "ne" ? "कार्यक्रम समाप्त भयो" : "The event has ended"}
+        {pending
+          ? (lang === "ne" ? "राउन्ड सम्पन्न" : "Rounds complete")
+          : (lang === "ne" ? "कार्यक्रम समाप्त भयो" : "The event has ended")}
       </h2>
       <p className="mt-2 text-sm leading-6 text-secondary-slate">
-        {lang === "ne"
-          ? "सहभागिताका लागि धन्यवाद! विजेताहरूलाई बधाई — नतिजा प्रकाशित हुनासाथ यहीँ देखिन्छ।"
-          : "Thank you for participating — congratulations to the winners. Standings appear here as soon as the host releases them."}
+        {pending
+          ? (lang === "ne"
+            ? "सञ्चालकले अन्तिम अङ्क जाँच गर्दैछन्। तपाईंको स्थान र अन्तिम नतिजा प्रकाशित हुनासाथ यहीँ देखिन्छ।"
+            : "The host is checking the final scores. Your rank and the final standings appear here as soon as they are released.")
+          : (lang === "ne"
+            ? "सहभागिताका लागि धन्यवाद! विजेताहरूलाई बधाई — नतिजा प्रकाशित हुनासाथ यहीँ देखिन्छ।"
+            : "Thank you for participating — congratulations to the winners. Standings appear here as soon as the host releases them.")}
       </p>
     </div>
   )

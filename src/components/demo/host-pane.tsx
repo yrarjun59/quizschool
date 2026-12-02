@@ -733,8 +733,8 @@ function FinishBody({ p, np }: { p: number; np: NP }) {
             type="button"
             className="qs-demo-pop mt-2 flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] bg-leaf text-[12px] font-bold text-ivory"
           >
-            <CheckCircle2 size={13} aria-hidden />
-            {np("Finalize results", "नतिजालाई अन्तिम रूप दिनुहोस्")}
+            <Trophy size={13} aria-hidden />
+            {np("Review & release results", "नतिजा जाँचेर प्रकाशित गर्नुहोस्")}
           </button>
         )}
         <ul className="qs-demo-pop mt-3 space-y-1">
