@@ -259,9 +259,13 @@ describe("F-02 device lifecycle + G-12 duplicates", () => {
       oldRead.status === 200 && oldRead.json?.role !== "SCHOOL",
       `GET /quick -> ${oldRead.status} role=${oldRead.json?.role} (must not be SCHOOL)`)
     const newRead = await call(desk, "GET", `/api/competitions/${eventId}/quick`)
-    rec.expect("F-02 replacement desk's session also retired at end",
-      newRead.status === 200 && newRead.json?.role !== "SCHOOL",
-      `GET /quick -> ${newRead.status} role=${newRead.json?.role}`)
+    // 2026-12 UX round: endCompetition KEEPS live desks' sessions so they can
+    // receive their results after the host finalizes (see the comment in the
+    // endCompetition handler). The retired-session guarantee now covers only
+    // REPLACED/REVOKED desks — asserted above via oldDesk.
+    rec.expect("F-02 replacement desk keeps results view at end (live desk session intentional)",
+      newRead.status === 200,
+      `GET /quick -> ${newRead.status}`)
     // scores, ranks and identities must be identical across the end
     const afterRows = (await call(admin, "GET", `/api/competitions/${eventId}/results`)).json?.rows ?? []
     rec.expect("F-02 scores and identity preserved across replacement + end",

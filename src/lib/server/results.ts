@@ -257,12 +257,12 @@ export async function computeResults(competitionId: string): Promise<ReleasedRes
   }
 }
 
-/** Deliberate release (interim or final) — bumps the revision. */
+/** Publish the final snapshot after the host finalizes the event. */
 export async function releaseResults(competitionId: string, actorUserId: string, note?: string) {
   const comp = await db.competition.findUnique({ where: { id: competitionId } })
   if (!comp) throw new DomainError("NOT_FOUND", "Event not found.", 404)
-  if (!["finished", "finalized", "released", "running", "paused"].includes(comp.lifecycle)) {
-    throw new DomainError("INVALID_STATE", "Finish the competition before releasing results.", 409)
+  if (!["finalized", "released"].includes(comp.lifecycle)) {
+    throw new DomainError("INVALID_STATE", "Finalize the event before releasing results.", 409)
   }
   const latest = await db.resultRelease.findFirst({
     where: { competitionId },

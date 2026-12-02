@@ -6,7 +6,7 @@ import { useLang, usePolling } from "@/lib/client/hooks"
 import { t } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/hooks/use-toast"
-import { StateLoading } from "@/components/states"
+import { StateError, StateLoading } from "@/components/states"
 import {
   RotateCcw, Zap, Play, Square, Ban, Check, Search, BookOpenCheck, Clock3,
   ListOrdered, Coins, MinusCircle,
@@ -116,7 +116,11 @@ export function QuickCockpit({ competitionId }: { competitionId: string }) {
     }
   }
 
-  if (!d) return <StateLoading />
+  if (!d) {
+    return poll.error
+      ? <StateError message={poll.error} retry={poll.refresh} />
+      : <StateLoading />
+  }
 
   const remaining = d.deadline
     ? Math.max(0, (new Date(d.deadline).getTime() - new Date(d.serverNow).getTime()) / 1000)

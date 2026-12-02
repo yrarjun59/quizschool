@@ -359,7 +359,7 @@ export function LaunchCenter({ competitionId }: { competitionId: string }) {
               )}
               {lifecycle === "finished" && (
                 <Button className="rounded-[10px]" disabled={busy !== null} onClick={() => op("Finalize", "finalize")}>
-                  <CheckCircle2 aria-hidden /> {lang === "ne" ? "अन्तिम रूप दिने" : "Finalize"}
+                  <CheckCircle2 aria-hidden /> {lang === "ne" ? "नतिजा अन्तिम रूप दिनुहोस्" : "Finalize results"}
                 </Button>
               )}
               {["finalized", "released", "aborted"].includes(lifecycle) && (

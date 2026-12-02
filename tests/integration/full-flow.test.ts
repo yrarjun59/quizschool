@@ -705,6 +705,8 @@ describe("full-flow: Normal round scoring (exact arithmetic)", () => {
 
       const rev = await normalCmd("normal.reveal")
       rec.expect("t5 reveal closes the turn", rev.status === 200 && !!rev.json?.data?.turnId, `status=${rev.status}`)
+      const postRev = await normalSnap()
+      rec.expect("t5b revealed turn state", ["CLOSED", "REVEALED"].includes(postRev.json?.turn?.state), `state=${j(postRev.json?.turn?.state)} turn=${j(postRev.json?.turn ? { state: postRev.json.turn.state, questionId: postRev.json.turn.questionId } : null)}`)
     },
     45000
   )
@@ -714,7 +716,7 @@ describe("full-flow: Normal round scoring (exact arithmetic)", () => {
     async () => {
       const open = await normalCmd("normal.openTurn")
       const owner = schoolJars.find((s) => s.schoolId === open.json?.data?.ownerSchoolId)?.code
-      rec.expect("t6 rotation advanced to S-002", owner === "S-002", `owner=${owner}`)
+      rec.expect("t6 rotation advanced to S-002", owner === "S-002", `owner=${owner} err=${j(open.json?.error)}`)
       await normalCmd("normal.publish")
       const v = await normalCmd("normal.verdict", { verdict: "correct" })
       rec.expect("t7 verdict correct accepted", v.status === 200, `status=${v.status}`)

@@ -515,36 +515,12 @@ export async function POST(
           where: { competitionId, state: "active" },
           data: { state: "finished", finishedAt: new Date() },
         })
-        // ending the event revokes school/judge codes + sessions immediately
+        // Expire unused codes, but keep paired participant sessions alive so
+        // they can receive their result after the host finalizes the event.
         await db.accessCode.updateMany({
           where: { competitionId, status: "issued" },
           data: { status: "expired" },
         })
-        await db.deviceRegistry.updateMany({
-          where: { competitionId, approval: { not: "revoked" } },
-          data: { approval: "revoked" },
-        })
-        await db.deviceLease.updateMany({
-          where: { competitionId, status: "ACTIVE" },
-          data: { status: "REVOKED", revokedAt: new Date() },
-        })
-        // R1 (F-02): retire participant sessions immediately — an ended event
-        // must not leave dev-* desks polling with live cookies for 12 h.
-        // Real operator accounts (owner/host/presenter) are never touched.
-        const evMemberships = await db.membership.findMany({
-          where: { competitionId, role: { in: ["SCHOOL", "JUDGE"] } },
-          select: { userId: true },
-        })
-        const evUsers = await db.user.findMany({
-          where: { id: { in: evMemberships.map((m) => m.userId) }, isRehearsal: true },
-          select: { id: true },
-        })
-        if (evUsers.length > 0) {
-          await db.authSession.updateMany({
-            where: { userId: { in: evUsers.map((u) => u.id) }, revokedAt: null },
-            data: { revokedAt: new Date() },
-          })
-        }
         result.lifecycle = "finished"
         // Batch 16 finish summary: how long the event ran + what was played.
         // The host UI shows this the moment the event ends.

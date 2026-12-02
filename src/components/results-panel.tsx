@@ -30,7 +30,7 @@ interface ResultsState {
   correctionNotes: string[]
 }
 
-export function ResultsPanel({ competitionId }: { competitionId: string }) {
+export function ResultsPanel({ competitionId, lifecycle }: { competitionId: string; lifecycle: string }) {
   const { lang } = useLang()
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState("")
@@ -96,10 +96,11 @@ export function ResultsPanel({ competitionId }: { competitionId: string }) {
           }`}>
             {d.status === "released" ? (lang === "ne" ? "प्रकाशित" : "released") : lang === "ne" ? "रोकिएको" : "withheld"}
           </Badge>
-          <Button size="sm" className="rounded-[10px]" disabled={busy !== null}
+          <Button size="sm" className="rounded-[10px]" disabled={busy !== null || !["finalized", "released"].includes(lifecycle)}
             onClick={() => op("release", { op: "release", note: note || undefined })}>
             <Send aria-hidden /> {lang === "ne" ? "नतिजा प्रकाशित गर्नुहोस्" : "Release results"}
           </Button>
+          {lifecycle === "finished" && <span className="text-xs text-secondary-slate">{lang === "ne" ? "पहिले Launch ट्याबमा Finalize गर्नुहोस्।" : "Finalize in the Launch tab first."}</span>}
           <Button size="sm" variant="outline" className="rounded-[10px]" asChild>
             <a href={`/api/competitions/${competitionId}/results?csv=1`}>
               <Download aria-hidden /> CSV
