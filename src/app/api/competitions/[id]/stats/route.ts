@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSession, jsonError } from "@/lib/server/auth"
-import { resolveRoles, resolveCompetition } from "@/lib/server/competition"
+import { resolveRoles, resolveCompetition, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 import { computeStats } from "@/lib/server/stats"
 
 // -----------------------------------------------------------------------
@@ -26,9 +26,9 @@ export async function GET(
   const user = await db.user.findUnique({ where: { id: session.user.id } })
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
 
-  const isOwner = user.platformRole === "OWNER" && user.canProvision
+  const isOwner = isPlatformAdmin(user)
   const { roles, schoolId } = await resolveRoles(user.id, competitionId)
-  const isStaff = isOwner || roles.includes("HOST") || roles.includes("JUDGE")
+  const isStaff = isOwner || isPlatformHost(user) || roles.includes("HOST") || roles.includes("JUDGE")
   if (!isStaff && !roles.includes("SCHOOL")) {
     return jsonError("FORBIDDEN_NOT_MEMBER", "Not a member of this event.", 403)
   }

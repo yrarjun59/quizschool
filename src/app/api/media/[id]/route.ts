@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSession, jsonError } from "@/lib/server/auth"
-import { resolveRoles } from "@/lib/server/competition"
+import { resolveRoles, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 import { readMediaRange } from "@/lib/server/media"
 
 // GET /api/media/[id] — scoped media serving.
@@ -24,8 +24,8 @@ export async function GET(
   // membership check: user must belong to this asset's competition
   const { roles } = await resolveRoles(session.user.id, asset.competitionId)
   const user = await db.user.findUnique({ where: { id: session.user.id } })
-  const isOwner = user?.platformRole === "OWNER" && user.canProvision
-  if (!isOwner && roles.length === 0) {
+  const isStaff = isPlatformAdmin(user) || isPlatformHost(user)
+  if (!isStaff && roles.length === 0) {
     return jsonError("FORBIDDEN_NOT_MEMBER", "Not a member of this event.", 403)
   }
 

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { sha256 } from "@/lib/auth-crypto"
 import { getSession, jsonError, readJson, sameOrigin, audit } from "@/lib/server/auth"
-import { requireRole, resolveRoles, requireActiveDesk, DomainError, resolveCompetition } from "@/lib/server/competition"
+import { requireRole, resolveRoles, requireActiveDesk, DomainError, resolveCompetition, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 import {
   prepareRun, startRun, restartRun, schoolSnapshot, submitResponse,
   hostSnapshot, finishRun, abortRun, latestRun,
@@ -34,8 +34,8 @@ export async function GET(
   const user = await db.user.findUnique({ where: { id: session.user.id } })
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
   const { roles, schoolId } = await resolveRoles(user.id, competitionId)
-  const isOwner = user.platformRole === "OWNER" && user.canProvision
-  const isStaff = isOwner || roles.includes("HOST") || roles.includes("JUDGE")
+  const isOwner = isPlatformAdmin(user)
+  const isStaff = isOwner || isPlatformHost(user) || roles.includes("HOST") || roles.includes("JUDGE")
   const isPresenter = roles.includes("PRESENTER") || user.platformRole === "PRESENTER"
   if (!isStaff && !isPresenter && !roles.includes("SCHOOL")) {
     return jsonError("FORBIDDEN_NOT_MEMBER", "Not a member of this event.", 403)
@@ -101,8 +101,8 @@ export async function POST(
   const user = await db.user.findUnique({ where: { id: session.user.id } })
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
   const { roles, schoolId } = await resolveRoles(user.id, competitionId)
-  const isOwner = user.platformRole === "OWNER" && user.canProvision
-  const isHost = isOwner || roles.includes("HOST")
+  const isOwner = isPlatformAdmin(user)
+  const isHost = isOwner || isPlatformHost(user) || roles.includes("HOST")
 
   const raw = await readJson<(CmdBody & { requestId?: string; payload?: CmdBody }) | null>(req)
   const body = raw?.payload?.command ? raw.payload : raw

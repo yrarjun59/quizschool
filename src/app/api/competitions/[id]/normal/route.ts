@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { sha256 } from "@/lib/auth-crypto"
 import { getSession, jsonError, readJson, sameOrigin, audit } from "@/lib/server/auth"
-import { requireRole, resolveRoles, requireActiveDesk, DomainError } from "@/lib/server/competition"
+import { requireRole, resolveRoles, requireActiveDesk, DomainError, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 import {
   openTurn, participantSelect, hostAssignQuestion, publishQuestion,
   startTimer, recordVerdict, hostChoosePassRecipient, revealAnswer,
@@ -48,8 +48,9 @@ export async function GET(
   const user = await db.user.findUnique({ where: { id: session.user.id } })
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
   const { roles, schoolId } = await resolveRoles(user.id, competitionId)
-  const isOwner = user.platformRole === "OWNER" && user.canProvision
-  if (!isOwner && roles.length === 0) {
+  const isOwner = isPlatformAdmin(user)
+  const isPlatformHostUser = isPlatformHost(user)
+  if (!isOwner && !isPlatformHostUser && roles.length === 0) {
     // platform PRESENTER accounts hold no membership — allow the public view
     if (user.platformRole !== "PRESENTER") {
       return jsonError("FORBIDDEN_NOT_MEMBER", "Not a member of this event.", 403)
@@ -65,7 +66,7 @@ export async function GET(
       rulesStatus: { status: rules.status, isDemoPolicy: rules.isDemoPolicy },
     })
   }
-  const isStaffView = isOwner || roles.includes("HOST") || roles.includes("JUDGE")
+  const isStaffView = isOwner || isPlatformHostUser || roles.includes("HOST") || roles.includes("JUDGE")
 
   // opportunistically sweep expired timers so the snapshot is authoritative
   if (isStaffView) {
@@ -88,7 +89,7 @@ export async function GET(
       roles,
       schoolId,
       isStaffView,
-      canControl: roles.includes("HOST") || isOwner,
+      canControl: roles.includes("HOST") || isOwner || isPlatformHostUser,
       isJudge: roles.includes("JUDGE"),
     },
     rulesStatus: { status: rules.status, isDemoPolicy: rules.isDemoPolicy },
@@ -156,8 +157,8 @@ export async function POST(
   const user = await db.user.findUnique({ where: { id: session.user.id } })
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
   const { roles, schoolId: mySchoolId } = await resolveRoles(user.id, competitionId)
-  const isOwner = user.platformRole === "OWNER" && user.canProvision
-  const isHost = roles.includes("HOST") || isOwner
+  const isOwner = isPlatformAdmin(user)
+  const isHost = roles.includes("HOST") || isOwner || isPlatformHost(user)
   const isJudge = roles.includes("JUDGE")
   const isSchool = roles.includes("SCHOOL")
   // R1 (F-02): desk authorization needs THIS browser's cookie hash

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSession, jsonError, readJson, sameOrigin, audit } from "@/lib/server/auth"
-import { requireRole, resolveRoles, DomainError, resolveCompetition } from "@/lib/server/competition"
+import { requireRole, resolveRoles, DomainError, resolveCompetition, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 import {
   computeResults, releaseResults, releasedResults, correctQuestionKey, resultsCsv,
 } from "@/lib/server/results"
@@ -37,8 +37,7 @@ export async function GET(
   const user = await db.user.findUnique({ where: { id: session.user.id } })
   if (!user) return jsonError("UNAUTHENTICATED", "Sign in first.", 401)
   const { roles } = await resolveRoles(user.id, competitionId)
-  const isOwner = user.platformRole === "OWNER" && user.canProvision
-  const isStaff = isOwner || roles.includes("HOST") || roles.includes("JUDGE")
+  const isStaff = isPlatformAdmin(user) || isPlatformHost(user) || roles.includes("HOST") || roles.includes("JUDGE")
 
   if (isStaff) {
     if (req.nextUrl.searchParams.get("csv") === "1") {

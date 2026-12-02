@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSession, jsonError } from "@/lib/server/auth"
-import { resolveCompetition } from "@/lib/server/competition"
+import { resolveCompetition, isPlatformAdmin, isPlatformHost } from "@/lib/server/competition"
 
 // GET /api/competitions/[id]/questions?module=NORMAL|QUICK
 // HOST/JUDGE see full items including the private answer and correct key.
@@ -27,8 +27,7 @@ export async function GET(
     where: { userId: user.id, competitionId },
   })
   const roles = memberships.map((m) => m.role)
-  const isOwner = user.platformRole === "OWNER" && user.canProvision
-  const isStaff = isOwner || roles.includes("HOST") || roles.includes("JUDGE")
+  const isStaff = isPlatformAdmin(user) || isPlatformHost(user) || roles.includes("HOST") || roles.includes("JUDGE")
   if (!isStaff) {
     return jsonError(
       "FORBIDDEN_ROLE",
