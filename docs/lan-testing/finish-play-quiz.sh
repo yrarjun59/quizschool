@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-HOST_IP="192.168.1.86"
+HOST_IP="${HOST_IP:-$(ip -4 -o addr show dev wlp1s0 scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)}"
+if [[ -z "${HOST_IP}" ]]; then
+  echo "Could not detect the Wi-Fi IPv4 address. Set HOST_IP explicitly." >&2
+  exit 1
+fi
 DOMAIN="play.quiz"
 FALLBACK="play.quiz.${HOST_IP}.nip.io"
 VHOST="/etc/apache2/sites-available/play.quiz.conf"
@@ -26,11 +30,31 @@ else
   echo "ServerAlias ${FALLBACK} already present"
 fi
 
-# Rebind systemd-resolved's LAN listener after Wi-Fi gets an address.
+# Keep play.quiz and the LAN DNS listener pointed at the current Wi-Fi address.
+# The host's DHCP lease can change between reconnects; without this, phones keep
+# an old IP and show the app's error boundary.
 cat > "$DISPATCHER" <<'EOF'
 #!/bin/sh
-# Rebind systemd-resolved's LAN DNS listener after the Wi-Fi link gets an address.
+# Keep play.quiz pointed at the current Wi-Fi IPv4 address after DHCP changes.
 if [ "$1" = "wlp1s0" ] && { [ "$2" = "up" ] || [ "$2" = "dhcp4-change" ]; }; then
+    ip=$(ip -4 -o addr show dev wlp1s0 scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)
+    [ -n "$ip" ] || exit 0
+
+    hosts=/etc/hosts
+    resolved=/etc/systemd/resolved.conf
+
+    if grep -qE '^[0-9.]+[[:space:]]+play\.quiz([[:space:]]|$)' "$hosts"; then
+        sed -i -E "s/^[0-9.]+([[:space:]]+play\.quiz([[:space:]]|$))/$ip\1/" "$hosts"
+    else
+        printf '%s play.quiz\n' "$ip" >> "$hosts"
+    fi
+
+    if grep -qE '^DNSStubListenerExtra=' "$resolved"; then
+        sed -i -E "s/^DNSStubListenerExtra=.*/DNSStubListenerExtra=$ip/" "$resolved"
+    else
+        printf '\nDNSStubListenerExtra=%s\n' "$ip" >> "$resolved"
+    fi
+
     systemctl try-restart systemd-resolved
 fi
 EOF

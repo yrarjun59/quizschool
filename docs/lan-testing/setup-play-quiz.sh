@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-HOST_IP="192.168.1.86"
+HOST_IP="${HOST_IP:-$(ip -4 -o addr show dev wlp1s0 scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)}"
+if [[ -z "${HOST_IP}" ]]; then
+  echo "Could not detect the Wi-Fi IPv4 address. Set HOST_IP explicitly." >&2
+  exit 1
+fi
 DOMAIN="play.quiz"
 APACHE_SITE="/etc/apache2/sites-available/play.quiz.conf"
 STAMP="$(date +%Y%m%d-%H%M%S)"

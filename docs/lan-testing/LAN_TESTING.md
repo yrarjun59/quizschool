@@ -1,7 +1,9 @@
 # QuizSchool — LAN testing setup
 
-Snapshot taken **2026-11-29 18:01 NPT** on the host that is already running the
-hardened QuizSchool production build.
+Snapshot taken **2026-12-02** on the host that is running the hardened
+QuizSchool production build. The Wi-Fi address is DHCP-assigned and can change
+after a reconnect; `play.quiz` now follows it automatically (section 2a), but
+the direct-IP URLs and QR codes must be regenerated when it does.
 
 ## 1. Host and network
 
@@ -25,15 +27,38 @@ below can change after a reconnect.
 
 | Item | Value |
 | --- | --- |
-| Process | PID `1053691` |
+| Process | check with `ss -ltnp 'sport = :3000'` |
 | Command | `bun .next/standalone/server.js` |
 | Working directory | `/media/k2/TDisk/QuizSchool/codebase/.next/standalone` |
 | `NODE_ENV` | `production` |
 | Next.js | `16.1.3` (standalone output) |
 | Listen address | **`0.0.0.0:3000`** (all IPv4 interfaces) |
-| Started | 2026-11-29 17:28:35 NPT |
 | Database | `/media/k2/TDisk/QuizSchool/codebase/db/custom.db` |
 | DB integrity | `PRAGMA integrity_check` → `ok` |
+
+The PID changes whenever the server restarts. `bun run start` now goes through
+`scripts/start-server.sh`: if port 3000 is already taken it prints the
+listener's PID, command, process group and working directory, then offers
+kill / another port / abort. It never prints a raw `next dev` stack trace.
+
+### 2a. `play.quiz` follows DHCP changes
+
+`/etc/NetworkManager/dispatcher.d/90-quizschool-dns` runs on Wi-Fi `up` and
+`dhcp4-change`. It rewrites the `play.quiz` line in `/etc/hosts`, updates
+`DNSStubListenerExtra` in `/etc/systemd/resolved.conf`, and restarts
+`systemd-resolved`. Install or refresh it with:
+
+```bash
+sudo bash docs/lan-testing/finish-play-quiz.sh
+```
+
+Verify after a reconnect:
+
+```bash
+getent hosts play.quiz
+dig +short @$(ip -4 -o addr show dev wlp1s0 scope global | awk '{print $4}' | cut -d/ -f1) play.quiz
+curl -sS -o /dev/null -w '%{http_code}\n' http://play.quiz/
+```
 
 `server.log` confirms:
 
@@ -48,9 +73,8 @@ are set: `DATABASE_URL`, `AUTH_SECRET`, `ACCESS_CODE_SECRET`.
 `PUBLIC_ORIGIN` and `TRUST_PROXY` are **unset**, which is correct for direct
 LAN access. No environment or secret was changed.
 
-A second, unrelated instance is listening on `127.0.0.1:3100` against
-`/tmp/qs-r0/audit.db` (the isolated test stack). It is loopback-only and is not
-part of LAN testing.
+Keep exactly one production server on port 3000. Stale dev servers on 3001 or
+3100 should be stopped; they compete over `.next` and confuse the display.
 
 ## 3. Working LAN URLs
 
@@ -66,19 +90,18 @@ change and remains the reliable fallback.
 | Host dashboard | **http://play.quiz/events** (after login) | **http://192.168.1.86:3000/events** |
 | Old `/host` link | `http://play.quiz/host` → `/events` | `http://192.168.1.86:3000/host` → `/events` |
 | Projector / public display | **http://play.quiz/display** | **http://192.168.1.86:3000/display** |
-| Projector pinned to an event | `http://play.quiz/display?event=NEWTEST-1` | `http://192.168.1.86:3000/display?event=NEWTEST-1` |
+| Projector pinned to an event | `http://play.quiz/display?event=<EVENT_CODE>` | `http://192.168.1.86:3000/display?event=<EVENT_CODE>` |
 | Join page with prefilled code | `http://play.quiz/join?code=<ACCESS_CODE>` | `http://192.168.1.86:3000/join?code=<ACCESS_CODE>` |
 
-The only event currently in the database is `NEWTEST-1` (name `newtest`,
-lifecycle `draft`, id `cmx1i9uj101gto9c8w4b5235p`). There are no access codes
-yet, so `/api/join` currently returns `{"events":[]}` and the join/display
-screens will show no active event until the host prepares/launches the event
+The database contains several test events (`2MOBILE-1`, `QUIZ-TESTING-1`, and
+older runs). Check the host's **Events** page for the live one. The join and
+display screens show no active event until the host prepares/launches an event
 and issues school codes. This is data state, not a LAN or auth problem.
 
-Operator accounts are the existing seeded ones (`owner`, `host1`,
-`presenter`). Passwords are not repeated here; use the values documented in
-`docs/OPERATOR_GUIDE.md` / `docs/BASELINE_LOCAL.md`. Both `owner` and `host1`
-were verified over the LAN address.
+Operator accounts are the existing seeded ones (`owner`, `host2`, `presenter`).
+Passwords are not repeated here; use the values documented in
+`docs/OPERATOR_GUIDE.md` / `docs/BASELINE_LOCAL.md`. The admin seat allows only
+one active operator at a time — sign out on the other device before signing in.
 
 ## 4. QR code
 
@@ -92,27 +115,46 @@ Generated for the participant join page:
 - `docs/lan-testing/join-qr.png` / `.svg` —
   **http://192.168.1.86:3000/join** (direct IP, no DNS change)
 
-Regenerate after any IP change:
+Regenerate after any IP change. The command reads the current Wi-Fi address,
+so it cannot silently bake in an old one:
 
 ```bash
 cd /media/k2/TDisk/QuizSchool/codebase
-bun -e '
+IP=$(ip -4 -o addr show dev wlp1s0 scope global | awk '{print $4}' | cut -d/ -f1 | head -n1)
+IP="$IP" bun -e '
 import QRCode from "qrcode";
+const ip = process.env.IP;
+if (!ip) throw new Error("IP missing");
 const targets = [
   ["docs/lan-testing/join-qr-play-quiz.png", "http://play.quiz/join"],
   ["docs/lan-testing/join-qr-play-quiz.svg", "http://play.quiz/join"],
-  ["docs/lan-testing/join-qr-nip-io.png", "http://play.quiz.192.168.1.86.nip.io/join"],
-  ["docs/lan-testing/join-qr-nip-io.svg", "http://play.quiz.192.168.1.86.nip.io/join"],
-  ["docs/lan-testing/join-qr.png", "http://192.168.1.86:3000/join"],
-  ["docs/lan-testing/join-qr.svg", "http://192.168.1.86:3000/join"],
+  ["docs/lan-testing/join-qr-nip-io.png", `http://play.quiz.${ip}.nip.io/join`],
+  ["docs/lan-testing/join-qr-nip-io.svg", `http://play.quiz.${ip}.nip.io/join`],
+  ["docs/lan-testing/join-qr.png", `http://${ip}:3000/join`],
+  ["docs/lan-testing/join-qr.svg", `http://${ip}:3000/join`],
 ];
 for (const [file, text] of targets) {
   await QRCode.toFile(file, text, { width: 640, margin: 2, errorCorrectionLevel: "M" });
+  console.log(file, "->", text);
 }
 '
 ```
 
-## 5. Verification performed against 192.168.1.86
+### If a phone shows “This page hit a problem”
+
+That is the app's error boundary, not a server crash. Most often the phone is
+still on an old host address or a cached page from before the last build.
+1. Check the address bar. It must match the host's current Wi-Fi IPv4 address
+   (or the `play.quiz.<current-ip>.nip.io` name).
+2. Close the tab and open the URL fresh; the error screen now shows the
+   address it is on and its **Try again** button does a hard reload.
+3. If it persists, clear the site data for that origin, or use the QR code
+   regenerated above.
+4. `play.quiz` only works on phones whose DNS points at the host
+   (`192.168.1.x`), not the router's DNS. The nip.io or direct-IP URL is the
+   zero-config fallback.
+
+## 5. Verification performed against 192.168.1.86 (2026-12-02)
 
 | Check | Result |
 | --- | --- |
@@ -120,7 +162,7 @@ for (const [file, text] of targets) {
 | `GET /login` | `200` |
 | `GET /join` | `200` |
 | `GET /display` | `200` |
-| `GET /display?event=NEWTEST-1` | `200` |
+| `GET /display?event=<EVENT_CODE>` | `200` |
 | `GET /host` | `307` → `/events` (expected; `/host` is retired) |
 | `GET /events` with session | `200` |
 | `GET /brand/favicon.png` | `200` |
@@ -129,7 +171,6 @@ for (const [file, text] of targets) {
 | `POST /api/auth/login` with `Origin: http://evil.example` | `403 BAD_ORIGIN` |
 | `POST /api/auth/login` with `Origin: http://192.168.1.86:3000`, bad password | `401 BAD_CREDENTIALS` (origin accepted) |
 | `POST /api/auth/login` with LAN Origin, valid `owner` | `200`, session cookie set |
-| `POST /api/auth/login` with LAN Origin, valid `host1` | `200`, session cookie set |
 | Session cookie flags over HTTP | `HttpOnly; SameSite=lax; Path=/` — **no `Secure`**, correct for HTTP LAN |
 | `GET /api/competitions` with session cookie | `200` |
 | `POST /api/auth/logout` with cookie but no Origin | `403 BAD_ORIGIN` |
@@ -189,10 +230,11 @@ process.
 3. Participant: open `http://192.168.1.86:3000/join` or scan
    `docs/lan-testing/join-qr.png`.
 4. Host laptop: open `http://192.168.1.86:3000/login`, sign in as `owner` or
-   `host1`, then use `http://192.168.1.86:3000/events` to prepare/launch the
-   event and issue school access codes.
+   `host2`, then use `http://192.168.1.86:3000/events` to prepare/launch the
+   event and issue school access codes. Only one operator can hold the admin
+   seat; sign out on the other device first.
 5. Projector: open `http://192.168.1.86:3000/display` (or
-   `.../display?event=NEWTEST-1`).
+   `.../display?event=<EVENT_CODE>`).
 6. Re-open the join page with an issued code to confirm redemption, lobby and
    live play.
 

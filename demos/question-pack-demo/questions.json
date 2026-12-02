@@ -1,0 +1,563 @@
+{
+  "schemaVersion": 1,
+  "packId": "sample-multimedia-20",
+  "title": "Sample 20-question mixed-media import pack",
+  "categories": [
+    {
+      "id": "science",
+      "name": {
+        "en": "Science"
+      }
+    },
+    {
+      "id": "geography",
+      "name": {
+        "en": "Geography"
+      }
+    },
+    {
+      "id": "general",
+      "name": {
+        "en": "General knowledge"
+      }
+    },
+    {
+      "id": "math",
+      "name": {
+        "en": "Mathematics"
+      }
+    }
+  ],
+  "assets": [
+    {
+      "mediaId": "9f5c8cb7afc067785791c9ade67ecac521bd9164937772a73d279558e03d0440",
+      "fileName": "flag-demo.mp4",
+      "kind": "video",
+      "mime": "video/mp4",
+      "sizeBytes": 29798,
+      "sha256": "9f5c8cb7afc067785791c9ade67ecac521bd9164937772a73d279558e03d0440"
+    },
+    {
+      "mediaId": "9b96795f45bbb935486b16a626911a065100e67e5f475be2f34a1af7e3dd71dc",
+      "fileName": "nepal-flag.png",
+      "kind": "image",
+      "mime": "image/png",
+      "sizeBytes": 15738,
+      "sha256": "9b96795f45bbb935486b16a626911a065100e67e5f475be2f34a1af7e3dd71dc"
+    },
+    {
+      "mediaId": "e8dd86bd7d9ef6ff7ef3bca6fed100661890f7dd0a8b46db85df6e17fb9df12e",
+      "fileName": "two-tone.wav",
+      "kind": "audio",
+      "mime": "audio/wav",
+      "sizeBytes": 79458,
+      "sha256": "e8dd86bd7d9ef6ff7ef3bca6fed100661890f7dd0a8b46db85df6e17fb9df12e"
+    }
+  ],
+  "questions": [
+    {
+      "id": "n-01",
+      "module": "normal",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "What is the chemical symbol for oxygen?"
+      },
+      "media": [],
+      "answer": {
+        "text": "O",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-02",
+      "module": "normal",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "Which planet is known as the Red Planet?"
+      },
+      "media": [],
+      "answer": {
+        "text": "Mars",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-03",
+      "module": "normal",
+      "categoryId": "geography",
+      "format": "image",
+      "prompt": {
+        "en": "Name the country whose flag is shown."
+      },
+      "media": [
+        {
+          "mediaId": "9b96795f45bbb935486b16a626911a065100e67e5f475be2f34a1af7e3dd71dc"
+        }
+      ],
+      "answer": {
+        "text": "Nepal",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-04",
+      "module": "normal",
+      "categoryId": "general",
+      "format": "audio",
+      "prompt": {
+        "en": "How many distinct tones are played in this audio clip?"
+      },
+      "media": [
+        {
+          "mediaId": "e8dd86bd7d9ef6ff7ef3bca6fed100661890f7dd0a8b46db85df6e17fb9df12e"
+        }
+      ],
+      "answer": {
+        "text": "Two",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-05",
+      "module": "normal",
+      "categoryId": "geography",
+      "format": "video",
+      "prompt": {
+        "en": "Which national flag appears in this short video?"
+      },
+      "media": [
+        {
+          "mediaId": "9f5c8cb7afc067785791c9ade67ecac521bd9164937772a73d279558e03d0440"
+        }
+      ],
+      "answer": {
+        "text": "Nepal",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-06",
+      "module": "normal",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "What is the largest ocean on Earth?"
+      },
+      "media": [],
+      "answer": {
+        "text": "Pacific Ocean",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-07",
+      "module": "normal",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "How many sides does a hexagon have?"
+      },
+      "media": [],
+      "answer": {
+        "text": "Six",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-08",
+      "module": "normal",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "What gas do plants absorb during photosynthesis?"
+      },
+      "media": [],
+      "answer": {
+        "text": "Carbon dioxide",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-09",
+      "module": "normal",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "Which instrument measures temperature?"
+      },
+      "media": [],
+      "answer": {
+        "text": "Thermometer",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "n-10",
+      "module": "normal",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "What is the process called when liquid water becomes water vapour?"
+      },
+      "media": [],
+      "answer": {
+        "text": "Evaporation",
+        "alternatives": [],
+        "notes": ""
+      },
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-01",
+      "module": "quick",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "What is the capital city of Nepal?"
+      },
+      "media": [],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Kathmandu"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Pokhara"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "Biratnagar"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-02",
+      "module": "quick",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "Which is the largest planet in our solar system?"
+      },
+      "media": [],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Jupiter"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Earth"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "Mars"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-03",
+      "module": "quick",
+      "categoryId": "geography",
+      "format": "image",
+      "prompt": {
+        "en": "Which country does this flag represent?"
+      },
+      "media": [
+        {
+          "mediaId": "9b96795f45bbb935486b16a626911a065100e67e5f475be2f34a1af7e3dd71dc"
+        }
+      ],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Nepal"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Bhutan"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "India"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-04",
+      "module": "quick",
+      "categoryId": "general",
+      "format": "audio",
+      "prompt": {
+        "en": "How many tones do you hear?"
+      },
+      "media": [
+        {
+          "mediaId": "e8dd86bd7d9ef6ff7ef3bca6fed100661890f7dd0a8b46db85df6e17fb9df12e"
+        }
+      ],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Two"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Three"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "Four"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-05",
+      "module": "quick",
+      "categoryId": "geography",
+      "format": "video",
+      "prompt": {
+        "en": "Which flag is shown in the clip?"
+      },
+      "media": [
+        {
+          "mediaId": "9f5c8cb7afc067785791c9ade67ecac521bd9164937772a73d279558e03d0440"
+        }
+      ],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Nepal"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Japan"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "Canada"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-06",
+      "module": "quick",
+      "categoryId": "math",
+      "format": "text",
+      "prompt": {
+        "en": "What is 9 × 7?"
+      },
+      "media": [],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "63"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "56"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "72"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-07",
+      "module": "quick",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "Which material is attracted to a magnet?"
+      },
+      "media": [],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Iron"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Wood"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "Glass"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-08",
+      "module": "quick",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "Which part of a plant mainly absorbs water from soil?"
+      },
+      "media": [],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Roots"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Flowers"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "Fruit"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-09",
+      "module": "quick",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "How many minutes are in one hour?"
+      },
+      "media": [],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "60"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "30"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "90"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    },
+    {
+      "id": "q-10",
+      "module": "quick",
+      "categoryId": "science",
+      "format": "text",
+      "prompt": {
+        "en": "Which animal is a mammal?"
+      },
+      "media": [],
+      "options": [
+        {
+          "id": "a",
+          "text": {
+            "en": "Dolphin"
+          }
+        },
+        {
+          "id": "b",
+          "text": {
+            "en": "Trout"
+          }
+        },
+        {
+          "id": "c",
+          "text": {
+            "en": "Frog"
+          }
+        }
+      ],
+      "correctOptionId": "a",
+      "ruleOverrides": {}
+    }
+  ]
+}
